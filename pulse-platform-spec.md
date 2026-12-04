@@ -435,7 +435,7 @@ This component is what turns the project from "a CRUD app with fancy names" into
 - **Idempotency**: command submission endpoint accepts a client-generated idempotency key to avoid duplicate commands from retries/double-taps.
 - **Rate limiting**: prevent a single user from flooding commands.
 - **Observability**: expose Actuator health/metrics; track custom metrics like `commands.completed.count`, `commands.failed.count`, `rollout.failure.rate` via Micrometer.
-- **Security**: all endpoints behind JWT except `/auth/**`; passwords hashed with BCrypt; secrets via environment variables, never hardcoded.
+- **Security**: all endpoints behind JWT except `/auth/**`; passwords (8–72 characters) hashed with BCrypt; sign-in throttled per account (5 failures / 15 min → `429`); secrets via environment variables, never hardcoded.
 
 ---
 

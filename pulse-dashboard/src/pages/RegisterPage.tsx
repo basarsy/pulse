@@ -40,7 +40,7 @@ export default function RegisterPage() {
         </div>
         <div className="field">
           <label htmlFor="password">Password</label>
-          <input id="password" type="password" required minLength={6} autoComplete="new-password" className="input" value={formData.password} onChange={e => setFormData({ ...formData, password: e.target.value })} />
+          <input id="password" type="password" required minLength={8} maxLength={72} autoComplete="new-password" className="input" value={formData.password} onChange={e => setFormData({ ...formData, password: e.target.value })} />
         </div>
         {error && <p className="error" role="alert">{error}</p>}
         <Button type="submit" className={styles.submit} isLoading={loading}>Create account</Button>

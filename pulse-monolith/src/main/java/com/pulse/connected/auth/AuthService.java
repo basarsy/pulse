@@ -22,14 +22,17 @@ public class AuthService {
     private final JwtService jwtService;
     private final AuditLogService auditLogService;
     private final RefreshTokenService refreshTokens;
+    private final LoginThrottle loginThrottle;
 
     public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, JwtService jwtService,
-                       AuditLogService auditLogService, RefreshTokenService refreshTokens) {
+                       AuditLogService auditLogService, RefreshTokenService refreshTokens,
+                       LoginThrottle loginThrottle) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.auditLogService = auditLogService;
         this.refreshTokens = refreshTokens;
+        this.loginThrottle = loginThrottle;
     }
 
     @Transactional
@@ -56,13 +59,21 @@ public class AuthService {
     }
 
     public AuthResponse login(LoginRequest request) {
-        User user = userRepository.findByEmail(normaliseEmail(request.email()))
-                .orElseThrow(() -> new BadCredentialsException("Invalid email or password"));
+        String email = normaliseEmail(request.email());
+        // Checked before the password, so a locked account can't be probed with more guesses.
+        loginThrottle.lockedFor(email).ifPresent(retryAfter -> {
+            throw new LoginThrottledException(retryAfter);
+        });
 
-        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+        User user = userRepository.findByEmail(email)
+                .filter(candidate -> passwordEncoder.matches(request.password(), candidate.getPasswordHash()))
+                .orElse(null);
+        if (user == null) {
+            loginThrottle.recordFailure(email);
             throw new BadCredentialsException("Invalid email or password");
         }
-        
+        loginThrottle.reset(email);
+
         auditLogService.log(user.getId(), "USER_LOGIN", "User", user.getId().toString(), null);
 
         return issueTokens(user, refreshTokens.issue(user));
