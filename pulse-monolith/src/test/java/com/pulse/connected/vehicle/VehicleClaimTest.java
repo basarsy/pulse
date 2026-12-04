@@ -120,7 +120,7 @@ class VehicleClaimTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void codeWorksOnce()throws Exception {
+    void codeWorksOnce() throws Exception {
         Registered reg = registerByStaff();
         String first = registerAndGetToken("first");
         String second = registerAndGetToken("second");
