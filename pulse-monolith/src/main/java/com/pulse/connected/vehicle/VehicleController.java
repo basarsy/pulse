@@ -2,7 +2,9 @@ package com.pulse.connected.vehicle;
 
 import com.pulse.connected.auth.UserPrincipal;
 import com.pulse.connected.vehicle.dto.AuthorizeUserRequest;
+import com.pulse.connected.vehicle.dto.ClaimVehicleRequest;
 import com.pulse.connected.vehicle.dto.CreateVehicleRequest;
+import com.pulse.connected.vehicle.dto.RegisteredVehicleResponse;
 import com.pulse.connected.vehicle.dto.VehicleResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -25,12 +27,20 @@ public class VehicleController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'DEALER_STAFF', 'SYSTEM_ADMIN')")
-    public ResponseEntity<VehicleResponse> registerVehicle(
+    @PreAuthorize("hasAnyRole('DEALER_STAFF', 'FLEET_ADMIN', 'SYSTEM_ADMIN')")
+    public ResponseEntity<RegisteredVehicleResponse> registerVehicle(
             @Valid @RequestBody CreateVehicleRequest request,
             @AuthenticationPrincipal UserPrincipal principal) {
-        VehicleResponse response = vehicleService.registerVehicle(request, principal.getUser());
+        RegisteredVehicleResponse response = vehicleService.registerVehicle(request, principal.getUser());
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @PostMapping("/claim")
+    @PreAuthorize("hasRole('OWNER')")
+    public ResponseEntity<VehicleResponse> claimVehicle(
+            @Valid @RequestBody ClaimVehicleRequest request,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.ok(vehicleService.claimVehicle(request, principal.getUser()));
     }
 
     @GetMapping("/{id}")

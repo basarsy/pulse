@@ -66,6 +66,10 @@ public class Vehicle {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    /** SHA-256 hex of the one-time claim code; null once the vehicle is claimed. Never exposed. */
+    @Column(name = "claim_code_hash", length = 64)
+    private String claimCodeHash;
+
     public Vehicle() {
     }
 
@@ -128,6 +132,9 @@ public class Vehicle {
 
     public Double getLastLng() { return lastLng; }
     public void setLastLng(Double lastLng) { this.lastLng = lastLng; }
+
+    public String getClaimCodeHash() { return claimCodeHash; }
+    public void setClaimCodeHash(String claimCodeHash) { this.claimCodeHash = claimCodeHash; }
 
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }

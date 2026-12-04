@@ -281,7 +281,8 @@ class ResponseMappingContractTest {
     @Test
     void vehicleResponse_mapsEveryField() throws Exception {
         VehicleService service = new VehicleService(mock(VehicleRepository.class),
-                mock(UserRepository.class), mock(AuditLogService.class));
+                mock(UserRepository.class), mock(AuditLogService.class),
+                mock(com.pulse.connected.common.FailureThrottle.class));
 
         assertJson(service.mapToResponse(vehicle()), """
                 {"id":"00000000-0000-0000-0000-000000000002","vin":"WVWZZZ1JZXW000001","model":"Model X",

@@ -11,9 +11,16 @@ import com.pulse.connected.common.exception.ResourceNotFoundException;
 import com.pulse.connected.vehicle.dto.AuthorizeUserRequest;
 import com.pulse.connected.vehicle.dto.CreateVehicleRequest;
 import com.pulse.connected.vehicle.dto.VehicleResponse;
+import com.pulse.connected.common.FailureThrottle;
+import com.pulse.connected.common.exception.ThrottledException;
+import com.pulse.connected.vehicle.dto.ClaimVehicleRequest;
+import com.pulse.connected.vehicle.dto.RegisteredVehicleResponse;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -28,34 +35,70 @@ public class VehicleService {
     private final VehicleRepository vehicleRepository;
     private final UserRepository userRepository;
     private final AuditLogService auditLogService;
+    private final FailureThrottle claimThrottle;
 
-    public VehicleService(VehicleRepository vehicleRepository, UserRepository userRepository, AuditLogService auditLogService) {
+    public VehicleService(VehicleRepository vehicleRepository, UserRepository userRepository, AuditLogService auditLogService,
+                          @Qualifier("claimThrottle") FailureThrottle claimThrottle) {
         this.vehicleRepository = vehicleRepository;
         this.userRepository = userRepository;
         this.auditLogService = auditLogService;
+        this.claimThrottle = claimThrottle;
     }
 
     @Transactional
-    public VehicleResponse registerVehicle(CreateVehicleRequest request, User currentUser) {
+    public RegisteredVehicleResponse registerVehicle(CreateVehicleRequest request, User actor) {
         // Locale.ROOT: under a Turkish default locale "i" would become a dotted "İ".
         String vin = request.vin().toUpperCase(Locale.ROOT);
         if (vehicleRepository.existsByVin(vin)) {
             throw new DuplicateResourceException("Vehicle with VIN '" + request.vin() + "' already exists");
         }
 
+        // Staff register vehicles without an owner; the owner claims the vehicle with this code.
+        String claimCode = ClaimCodes.generate();
         Vehicle vehicle = Vehicle.builder()
                 .vin(vin)
                 .model(request.model())
                 .modelYear(request.modelYear())
-                .owner(currentUser)
                 .connectivityState(ConnectivityState.OFFLINE)
                 .currentSoftwareVersion("1.0.0")
                 .batteryOrFuelLevel(100.0)
                 .odometerKm(0.0)
                 .build();
+        vehicle.setClaimCodeHash(ClaimCodes.hash(ClaimCodes.normalise(claimCode)));
 
         Vehicle saved = vehicleRepository.save(vehicle);
-        auditLogService.log(currentUser.getId(), "VEHICLE_REGISTERED", "Vehicle", saved.getId().toString(), null);
+        auditLogService.log(actor.getId(), "VEHICLE_REGISTERED", "Vehicle", saved.getId().toString(), null);
+        return new RegisteredVehicleResponse(mapToResponse(saved), claimCode);
+    }
+
+    /**
+     * Gives an unowned vehicle to {@code owner} in exchange for its one-time claim code. Every
+     * failure looks the same (wrong code, unknown VIN, already claimed) so the endpoint cannot be
+     * used to find out which VINs exist, and repeated failures lock the user out for a while.
+     */
+    @Transactional
+    public VehicleResponse claimVehicle(ClaimVehicleRequest request, User owner) {
+        String throttleKey = owner.getId().toString();
+        claimThrottle.lockedFor(throttleKey).ifPresent(retryAfter -> {
+            throw new ThrottledException("Too many failed claim attempts. Try again later.", retryAfter);
+        });
+
+        // The row lock makes two simultaneous claims of one vehicle run one after the other: the
+        // second sees the cleared hash and fails.
+        Vehicle vehicle = vehicleRepository.findByVinForUpdate(request.vin().strip().toUpperCase(Locale.ROOT)).orElse(null);
+        String submittedHash = ClaimCodes.hash(ClaimCodes.normalise(request.claimCode()));
+        if (vehicle == null || vehicle.getClaimCodeHash() == null || !MessageDigest.isEqual(
+                vehicle.getClaimCodeHash().getBytes(StandardCharsets.UTF_8),
+                submittedHash.getBytes(StandardCharsets.UTF_8))) {
+            claimThrottle.recordFailure(throttleKey);
+            throw new BadRequestException("Invalid VIN or claim code");
+        }
+
+        vehicle.setOwner(owner);
+        vehicle.setClaimCodeHash(null);
+        Vehicle saved = vehicleRepository.save(vehicle);
+        claimThrottle.reset(throttleKey);
+        auditLogService.log(owner.getId(), "VEHICLE_CLAIMED", "Vehicle", saved.getId().toString(), null);
         return mapToResponse(saved);
     }
 
