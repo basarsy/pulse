@@ -53,6 +53,18 @@ class ApplicationSmokeTest extends AbstractIntegrationTest {
         mvc.perform(get("/api/v1/vehicles")).andExpect(status().isUnauthorized());
     }
 
+    /** Client mistakes that Spring MVC itself rejects must stay 4xx, not fall into the catch-all 500. */
+    @Test
+    void springClientErrorsKeepTheirStatus() throws Exception {
+        String token = registerAndGetToken("client-errors");
+
+        mvc.perform(get("/api/v1/no-such-route").header("Authorization", "Bearer " + token))
+                .andExpect(status().isNotFound());
+
+        mvc.perform(get("/api/v1/vehicles/not-a-uuid").header("Authorization", "Bearer " + token))
+                .andExpect(status().isBadRequest());
+    }
+
     @Test
     void ownersCannotListRolloutCampaigns() throws Exception {
         mvc.perform(get("/api/v1/rollouts")
