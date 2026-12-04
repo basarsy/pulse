@@ -258,6 +258,23 @@ sequenceDiagram
   - [`OtaUpdateTimeoutTest`](pulse-monolith/src/test/java/com/pulse/connected/ota/OtaUpdateTimeoutTest.java): a silent vehicle's update times out while one that still reports keeps going; a stage where 2 of 3 vehicles timed out completes despite a 10% threshold; 1 failed and 2 timed out of 4 pauses at a 40% threshold; a late install replaces the timeout and records the vehicle's version; an update that reported after the job picked it isn't timed out.
   - [`QueuedCommandFlushTest`](pulse-monolith/src/test/java/com/pulse/connected/command/QueuedCommandFlushTest.java): a reconnect sends the queued command through a completed outbox publication, and the job sends a queued command that missed the flush.
 
+### 11. Sessions can be revoked, and live connections end with their token
+
+- **Problem:** refresh tokens were stateless JWTs valid for 24 hours. Logging out only cleared the browser's storage, so a leaked refresh token kept minting access tokens and nothing could revoke it. A STOMP session was authenticated once, on CONNECT, and kept receiving live updates after its access token expired.
+- **Decision:**
+  - A refresh token is an opaque random value stored as its SHA-256 hash (`refresh_tokens`). Every refresh replaces it with a new one in the same family (one family per login).
+  - Presenting a replaced token again is treated as theft and revokes the whole family, unless it was replaced less than 10 seconds ago (two tabs refreshing at once). The revocation repeats until nothing changes, so a successor that a concurrent refresh adds meanwhile is revoked too.
+  - `POST /auth/logout` revokes the family; the dashboard clears its storage first, then sends it.
+  - On CONNECT, each replica schedules a close of that WebSocket session (code `4001`) for the moment its access token expires. The dashboard refreshes before reconnecting, and stops reconnecting once the session is over.
+- **Ruled out:**
+  - A Redis denylist of logged-out tokens: no rotation or theft detection, and Redis on the login path.
+  - A per-user token version: logout would end every device's session.
+  - A periodic sweep of WebSocket sessions: every scheduled job holds a cluster-wide lock, but sessions live on one replica.
+- **Proof:**
+  - [`RefreshTokenFlowTest`](pulse-monolith/src/test/java/com/pulse/connected/auth/RefreshTokenFlowTest.java): a refresh returns a new token and the old one stops working; reusing an old token revokes the session; logout revokes it.
+  - [`RefreshTokenConcurrentReuseTest`](pulse-monolith/src/test/java/com/pulse/connected/auth/RefreshTokenConcurrentReuseTest.java) reuses an old token while an uncommitted refresh holds the next token's row lock and has added its successor. Every token of the family ends up revoked, including that successor; with a single revoking `UPDATE`, the successor stays valid.
+  - [`LiveUpdatesWebSocketTest`](pulse-monolith/src/test/java/com/pulse/connected/LiveUpdatesWebSocketTest.java) connects a real WebSocket client with an access token that expires within seconds; the server closes it with code `4001`.
+
 ---
 
 ## 🚀 Key Capabilities

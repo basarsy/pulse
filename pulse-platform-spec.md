@@ -264,7 +264,8 @@ All endpoints are versioned under `/api/v1`.
 |---|---|---|---|
 | POST | `/api/v1/auth/register` | Register new user | Public |
 | POST | `/api/v1/auth/login` | Login, returns JWT | Public |
-| POST | `/api/v1/auth/refresh` | Refresh access token | Authenticated |
+| POST | `/api/v1/auth/refresh` | Exchange the refresh token for a new token pair (rotates it) | Public |
+| POST | `/api/v1/auth/logout` | Revoke the session of the given refresh token (always 204) | Public |
 | GET | `/api/v1/users/me` | Current user profile | Authenticated |
 
 ### 7.2 Vehicle Management

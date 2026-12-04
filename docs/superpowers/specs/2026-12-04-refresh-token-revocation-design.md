@@ -30,7 +30,7 @@ them. So each session schedules its own close.
 ## Design
 
 **Refresh tokens**
-- New table `refresh_token` (Flyway V10): `id`, `user_id`, `family_id`, `token_hash` (SHA-256 of
+- New table `refresh_tokens` (Flyway V11): `id`, `user_id`, `family_id`, `token_hash` (SHA-256 of
   the token, unique), `expires_at`, `created_at`, `revoked_at`, `replaced_at`. Raw tokens are
   never stored.
 - The refresh token becomes an opaque random value (256 bits, base64url) instead of a JWT: its
@@ -52,7 +52,7 @@ them. So each session schedules its own close.
   by id. The dashboard's existing reconnect then connects with a fresh token.
 
 **Dashboard**
-- Logout calls `/auth/logout` before clearing storage.
+- Logout reads the refresh token, clears storage, then calls `/auth/logout` (`keepalive`).
 - If a refresh fails but localStorage already holds a different refresh token, another tab has
   just rotated it: use that instead of ending the session.
 - Before a STOMP (re)connect, refresh first if the access token is expired or about to expire, so
