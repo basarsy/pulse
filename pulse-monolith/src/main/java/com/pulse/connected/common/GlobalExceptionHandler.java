@@ -15,7 +15,6 @@ import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
-import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
@@ -139,8 +138,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     /**
      * Every other Spring MVC exception ends here with its proper status (a 405 keeps its Allow
-     * header, a 415 its Accept header). Spring's ProblemDetail text is written for clients, so it
-     * becomes the message.
+     * header, a 415 its Accept header) and the status's reason phrase as the message.
      */
     @Override
     protected ResponseEntity<Object> handleExceptionInternal(Exception ex, Object body, HttpHeaders headers,
@@ -153,10 +151,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         if (statusCode.is5xxServerError()) {
             log.error("Request failed with status {}", statusCode.value(), ex);
         }
-        String message = body instanceof ProblemDetail problem && problem.getDetail() != null
-                ? problem.getDetail()
-                : reasonPhrase(statusCode);
-        return body(statusCode, headers, message, null);
+        return body(statusCode, headers, reasonPhrase(statusCode), null);
     }
 
     @ExceptionHandler(Exception.class)

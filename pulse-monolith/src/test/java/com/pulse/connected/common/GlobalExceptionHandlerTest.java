@@ -108,7 +108,8 @@ class GlobalExceptionHandlerTest {
         mvc.perform(get("/conflict"))
                 .andExpect(status().isMethodNotAllowed())
                 .andExpect(header().string("Allow", containsString("POST")))
-                .andExpect(jsonPath("$.status").value(405));
+                .andExpect(jsonPath("$.status").value(405))
+                .andExpect(jsonPath("$.message").value("Method Not Allowed"));
     }
 
     @Test

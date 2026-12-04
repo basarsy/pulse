@@ -3,6 +3,7 @@ package com.pulse.connected.telemetry;
 import com.pulse.connected.messaging.dto.VehicleTelemetryEvent;
 import com.pulse.connected.telemetry.dto.IngestTelemetryRequest;
 import com.pulse.connected.telemetry.dto.TelemetrySnapshotResponse;
+import jakarta.validation.constraints.Min;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -54,8 +55,8 @@ public class TelemetryController {
     @PreAuthorize("@vehicleSecurityService.hasAccess(#id, principal)")
     public ResponseEntity<List<TelemetrySnapshotResponse>> getSnapshotHistory(
             @PathVariable("id") UUID id,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) int size) {
         
         List<TelemetrySnapshotResponse> history = telemetryService.getSnapshotHistory(id, page, size);
         return ResponseEntity.ok(history);
