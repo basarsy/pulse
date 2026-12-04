@@ -12,8 +12,9 @@ export class ApiError extends Error {
 
 /**
  * How a refresh ended: `refreshed` (a usable token pair is stored, possibly rotated by another tab),
- * `rejected` (no refresh token, or the server refused it: the session is over) or `unreachable`
- * (network or server error: the session may still be alive).
+ * `rejected` (no refresh token, or the server refused it with 400/401/403: the session is over) or
+ * `unreachable` (network error, server error, or a proxy status such as 408/429: the session may
+ * still be alive).
  */
 type RefreshOutcome = 'refreshed' | 'rejected' | 'unreachable';
 
@@ -29,13 +30,37 @@ function sessionRotatedElsewhere(sentRefreshToken: string): boolean {
   return current !== null && current !== sentRefreshToken;
 }
 
+/** Statuses with which the server refuses the refresh token itself; anything else may be transient. */
+const REFUSED = new Set([400, 401, 403]);
+
+/**
+ * Runs `task` while holding a lock shared by all of this origin's tabs, so tabs refresh one at a
+ * time. Without it, tabs whose sockets close at the same expiry would all send the same refresh
+ * token; all but one would be refused, and a refused tab could end the session before the winner
+ * has stored the new pair. Browsers without the Web Locks API fall back to the storage check in
+ * `sessionRotatedElsewhere`.
+ */
+function withRefreshLock<T>(task: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+  // request() resolves with the callback's awaited result; this TypeScript lib types it as Promise<Promise<T>>.
+  return locks ? (locks.request('pulse-token-refresh', task) as unknown as Promise<T>) : task();
+}
+
 function refresh(): Promise<RefreshOutcome> {
-  const refreshToken = tokens.refresh();
-  if (!refreshToken) {
+  const observedRefreshToken = tokens.refresh();
+  if (!observedRefreshToken) {
     return Promise.resolve('rejected');
   }
   if (!refreshInFlight) {
-    refreshInFlight = (async (): Promise<RefreshOutcome> => {
+    refreshInFlight = withRefreshLock(async (): Promise<RefreshOutcome> => {
+      // Another tab may have refreshed while this one waited for the lock: use its pair.
+      const refreshToken = tokens.refresh();
+      if (!refreshToken) {
+        return 'rejected';
+      }
+      if (refreshToken !== observedRefreshToken) {
+        return 'refreshed';
+      }
       const failed = (outcome: RefreshOutcome) => (sessionRotatedElsewhere(refreshToken) ? 'refreshed' : outcome);
       try {
         const response = await fetch(`${API_URL}/auth/refresh`, {
@@ -44,7 +69,7 @@ function refresh(): Promise<RefreshOutcome> {
           body: JSON.stringify({ refreshToken }),
         });
         if (!response.ok) {
-          return failed(response.status >= 400 && response.status < 500 ? 'rejected' : 'unreachable');
+          return failed(REFUSED.has(response.status) ? 'rejected' : 'unreachable');
         }
         const body = (await response.json()) as AuthResponse;
         // Storage changed while the request was in flight (logout, or a new login or rotation in
@@ -57,7 +82,7 @@ function refresh(): Promise<RefreshOutcome> {
       } catch {
         return failed('unreachable');
       }
-    })().finally(() => {
+    }).finally(() => {
       refreshInFlight = null;
     });
   }
@@ -145,13 +170,15 @@ async function send(path: string, init: RequestInit): Promise<Response> {
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   let response = await send(path, init);
 
-  if (response.status === 401 && tokens.refresh()) {
-    if (await refreshSession()) {
+  if (response.status === 401) {
+    const outcome = await refresh();
+    if (outcome === 'refreshed') {
       response = await send(path, init);
     }
-  }
-  if (response.status === 401 && tokens.access()) {
-    endSession();
+    // End the session only when the server refused it; during an outage the user stays signed in.
+    if (response.status === 401 && outcome === 'rejected' && tokens.access()) {
+      endSession();
+    }
   }
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));

@@ -13,6 +13,18 @@ function accessExpiringIn(seconds: number): string {
   return jwt({ exp: Math.floor(Date.now() / 1000) + seconds });
 }
 
+/** A minimal LockManager: requests for the lock run one after another, like the browser's. */
+function serialLocks() {
+  let tail: Promise<unknown> = Promise.resolve();
+  return {
+    request<T>(_name: string, callback: () => Promise<T>): Promise<T> {
+      const run = tail.then(callback);
+      tail = run.catch(() => undefined);
+      return run;
+    },
+  };
+}
+
 function json(status: number, body: unknown = {}): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 }
@@ -86,6 +98,22 @@ describe('api client', () => {
     expect(expired).toHaveBeenCalledOnce();
     expect(tokens.access()).toBeNull();
     window.removeEventListener(SESSION_EXPIRED_EVENT, expired);
+  });
+
+  it('keeps the session when the refresh cannot reach the server', async () => {
+    // E.g. restoring the session after a reload during a backend outage: the user stays signed in.
+    tokens.set('expired', 'refresh-1');
+    const expired = vi.fn();
+    window.addEventListener(SESSION_EXPIRED_EVENT, expired);
+    fetchMock
+      .mockResolvedValueOnce(json(401))
+      .mockResolvedValueOnce(json(503));
+
+    await expect(request('/users/me')).rejects.toMatchObject({ status: 401 });
+
+    window.removeEventListener(SESSION_EXPIRED_EVENT, expired);
+    expect(expired).not.toHaveBeenCalled();
+    expect(tokens.refresh()).toBe('refresh-1');
   });
 
   it('does not refresh on 403 (authenticated but not allowed)', async () => {
@@ -251,6 +279,39 @@ describe('api client', () => {
       await expect(ensureFreshAccessToken()).resolves.toBe(true);
 
       expect(tokens.access()).toBe(current);
+      expect(expired).not.toHaveBeenCalled();
+    });
+
+    it('uses the token another tab refreshed while it waited, without calling the server', async () => {
+      // Every tab's socket closes at the same expiry, so tabs refresh at the same moment. Tab A
+      // holds the cross-tab refresh lock; this tab must wait for it instead of sending the same
+      // refresh token, which the server would reject (it has just been rotated).
+      const locks = serialLocks();
+      vi.stubGlobal('navigator', { locks });
+      tokens.set(accessExpiringIn(-5), 'refresh-1');
+      fetchMock.mockResolvedValue(json(401));
+      let releaseTabA!: () => void;
+      void locks.request('pulse-token-refresh', () => new Promise<void>(resolve => { releaseTabA = resolve; }));
+
+      const result = ensureFreshAccessToken();
+      await Promise.resolve();
+      const next = accessExpiringIn(900);
+      tokens.set(next, 'refresh-2'); // tab A stores its refreshed pair, then releases the lock
+      releaseTabA();
+
+      await expect(result).resolves.toBe(true);
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(tokens.access()).toBe(next);
+      expect(expired).not.toHaveBeenCalled();
+    });
+
+    it('keeps the session when a proxy answers the refresh with 429', async () => {
+      tokens.set(accessExpiringIn(-5), 'refresh-1');
+      fetchMock.mockResolvedValueOnce(json(429));
+
+      await expect(ensureFreshAccessToken()).resolves.toBe(true);
+
+      expect(tokens.refresh()).toBe('refresh-1');
       expect(expired).not.toHaveBeenCalled();
     });
 
