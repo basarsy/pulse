@@ -2,7 +2,6 @@ package com.pulse.connected.auth;
 
 import com.pulse.connected.common.dto.ErrorResponse;
 import org.springframework.core.annotation.Order;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -21,14 +20,6 @@ public class SecurityExceptionHandler {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(response);
     }
 
-    /** 429 with Retry-After (seconds until the account's failure window ends). */
-    @ExceptionHandler(LoginThrottledException.class)
-    public ResponseEntity<ErrorResponse> handleLoginThrottled(LoginThrottledException ex) {
-        ErrorResponse response = ErrorResponse.of(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
-        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
-                .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.retryAfter().toSeconds()))
-                .body(response);
-    }
 
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ErrorResponse> handleAccessDenied(AccessDeniedException ex) {

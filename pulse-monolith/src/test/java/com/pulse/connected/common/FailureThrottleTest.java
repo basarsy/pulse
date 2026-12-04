@@ -1,4 +1,4 @@
-package com.pulse.connected.auth;
+package com.pulse.connected.common;
 
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
@@ -14,15 +14,16 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 
 import java.time.Duration;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
-/** A Redis outage must never stop people signing in: the throttle fails open. */
+/** A Redis outage must never stop people signing in or claiming: the throttle fails open. */
 @ExtendWith(MockitoExtension.class)
-class LoginThrottleTest {
+class FailureThrottleTest {
 
     @Mock
     private StringRedisTemplate redisTemplate;
@@ -36,11 +37,12 @@ class LoginThrottleTest {
             .recordExceptions(DataAccessException.class)
             .build());
 
-    private LoginThrottle throttle;
+    private FailureThrottle throttle;
 
     @BeforeEach
     void setUp() {
-        throttle = new LoginThrottle(redisTemplate, breakers, meters);
+        throttle = new FailureThrottle(redisTemplate, breakers, meters, "login:failures:", 5,
+                Duration.ofMinutes(15), "pulse.auth.login-throttle.skipped");
     }
 
     @Test
@@ -61,5 +63,14 @@ class LoginThrottleTest {
 
         assertThatCode(() -> throttle.recordFailure("ada@example.com")).doesNotThrowAnyException();
         assertThatCode(() -> throttle.reset("ada@example.com")).doesNotThrowAnyException();
+    }
+
+    @Test
+    void lockedFor_ReturnsTheTimeLeftOnceTheLimitIsReached() {
+        when(redisTemplate.opsForValue()).thenReturn(valueOps);
+        when(valueOps.get("login:failures:ada@example.com")).thenReturn("5");
+        when(redisTemplate.getExpire("login:failures:ada@example.com", TimeUnit.SECONDS)).thenReturn(120L);
+
+        assertThat(throttle.lockedFor("ada@example.com")).contains(Duration.ofSeconds(120));
     }
 }

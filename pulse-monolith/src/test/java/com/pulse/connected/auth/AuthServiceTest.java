@@ -1,5 +1,6 @@
 package com.pulse.connected.auth;
 
+import com.pulse.connected.common.FailureThrottle;
 import com.pulse.connected.auth.dto.*;
 import com.pulse.connected.common.exception.DuplicateResourceException;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,7 +41,7 @@ class AuthServiceTest {
     private RefreshTokenService refreshTokens;
 
     @Mock
-    private LoginThrottle loginThrottle;
+    private FailureThrottle loginThrottle;
 
     @InjectMocks
     private AuthService authService;
