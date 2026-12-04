@@ -22,6 +22,7 @@ import org.springframework.stereotype.Component;
  * <ul>
  *   <li>CONNECT must carry {@code Authorization: Bearer <access token>} as a STOMP header;</li>
  *   <li>SUBSCRIBE is checked against {@link StompTopicAuthorizer};</li>
+ *   <li>a session is closed by {@link SessionExpiry} when its access token expires;</li>
  *   <li>SEND is rejected: clients only receive server pushes.</li>
  * </ul>
  * Throwing here makes Spring send a STOMP ERROR frame and close the session.
@@ -35,9 +36,11 @@ class StompAuthChannelInterceptor implements ChannelInterceptor {
     private final JwtService jwtService;
     private final UserRepository userRepository;
     private final StompTopicAuthorizer topicAuthorizer;
+    private final SessionExpiry sessionExpiry;
 
     StompAuthChannelInterceptor(JwtService jwtService, UserRepository userRepository,
-                                StompTopicAuthorizer topicAuthorizer) {
+                                StompTopicAuthorizer topicAuthorizer, SessionExpiry sessionExpiry) {
+        this.sessionExpiry = sessionExpiry;
         this.jwtService = jwtService;
         this.userRepository = userRepository;
         this.topicAuthorizer = topicAuthorizer;
@@ -52,7 +55,7 @@ class StompAuthChannelInterceptor implements ChannelInterceptor {
 
         StompCommand command = accessor.getCommand();
         if (command == StompCommand.CONNECT) {
-            accessor.setUser(authenticate(accessor.getFirstNativeHeader("Authorization")));
+            accessor.setUser(authenticate(accessor.getFirstNativeHeader("Authorization"), accessor.getSessionId()));
         } else if (command == StompCommand.SUBSCRIBE) {
             UserPrincipal principal = principalOf(accessor);
             if (!topicAuthorizer.canSubscribe(principal, accessor.getDestination())) {
@@ -66,15 +69,18 @@ class StompAuthChannelInterceptor implements ChannelInterceptor {
         return message;
     }
 
-    private UsernamePasswordAuthenticationToken authenticate(String authorizationHeader) {
+    private UsernamePasswordAuthenticationToken authenticate(String authorizationHeader, String sessionId) {
         if (authorizationHeader == null || !authorizationHeader.startsWith(BEARER)) {
             throw new BadCredentialsException("Missing bearer token on STOMP CONNECT");
         }
-        return jwtService.parseAccessToken(authorizationHeader.substring(BEARER.length()))
-                .flatMap(userRepository::findById)
-                .map(UserPrincipal::new)
-                .map(principal -> new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()))
+        JwtService.AccessToken token = jwtService.verifyAccessToken(authorizationHeader.substring(BEARER.length()))
                 .orElseThrow(() -> new BadCredentialsException("Invalid or expired access token on STOMP CONNECT"));
+        UserPrincipal principal = userRepository.findById(token.userId())
+                .map(UserPrincipal::new)
+                .orElseThrow(() -> new BadCredentialsException("Invalid or expired access token on STOMP CONNECT"));
+        // The token is only checked here, so the session must not outlive it.
+        sessionExpiry.closeAt(sessionId, token.expiresAt());
+        return new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities());
     }
 
     private static UserPrincipal principalOf(StompHeaderAccessor accessor) {

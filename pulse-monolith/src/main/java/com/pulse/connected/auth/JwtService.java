@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
@@ -21,19 +22,15 @@ public class JwtService {
 
     private static final String TYPE_CLAIM = "type";
     private static final String ACCESS = "ACCESS";
-    private static final String REFRESH = "REFRESH";
 
     private final SecretKey key;
     private final long expirationMs;
-    private final long refreshExpirationMs;
 
     public JwtService(
             @Value("${pulse.security.jwt.secret}") String secret,
-            @Value("${pulse.security.jwt.expiration-ms}") long expirationMs,
-            @Value("${pulse.security.jwt.refresh-expiration-ms}") long refreshExpirationMs) {
+            @Value("${pulse.security.jwt.expiration-ms}") long expirationMs) {
         this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.expirationMs = expirationMs;
-        this.refreshExpirationMs = refreshExpirationMs;
     }
 
     public String generateAccessToken(User user) {
@@ -55,39 +52,27 @@ public class JwtService {
                 .compact();
     }
 
-    public String generateRefreshToken(User user) {
-        Date now = new Date();
-        Date expiryDate = new Date(now.getTime() + refreshExpirationMs);
-
-        return Jwts.builder()
-                .subject(user.getId().toString())
-                .claim(TYPE_CLAIM, REFRESH)
-                .issuedAt(now)
-                .expiration(expiryDate)
-                .signWith(key)
-                .compact();
-    }
-
     /**
-     * Returns the user id of a valid, unexpired <em>access</em> token. Empty for refresh tokens,
+     * Returns the user id of a valid, unexpired <em>access</em> token. Empty for tokens of another type,
      * tokens signed with another key, and expired or malformed tokens.
      */
     public Optional<UUID> parseAccessToken(String token) {
-        return parse(token, ACCESS);
+        return verifyAccessToken(token).map(AccessToken::userId);
     }
 
-    /**
-     * Returns the user id of a valid, unexpired <em>refresh</em> token. Empty otherwise.
-     */
-    public Optional<UUID> parseRefreshToken(String token) {
-        return parse(token, REFRESH);
+    /** Like {@link #parseAccessToken}, but also returns when the token expires. */
+    public Optional<AccessToken> verifyAccessToken(String token) {
+        return verify(token, ACCESS);
+    }
+
+    public record AccessToken(UUID userId, Instant expiresAt) {
     }
 
     public long getExpirationMs() {
         return expirationMs;
     }
 
-    private Optional<UUID> parse(String token, String expectedType) {
+    private Optional<AccessToken> verify(String token, String expectedType) {
         try {
             Claims claims = Jwts.parser()
                     .verifyWith(key)
@@ -97,7 +82,7 @@ public class JwtService {
             if (!expectedType.equals(claims.get(TYPE_CLAIM, String.class))) {
                 return Optional.empty();
             }
-            return Optional.of(UUID.fromString(claims.getSubject()));
+            return Optional.of(new AccessToken(UUID.fromString(claims.getSubject()), claims.getExpiration().toInstant()));
         } catch (JwtException | IllegalArgumentException e) {
             return Optional.empty();
         }

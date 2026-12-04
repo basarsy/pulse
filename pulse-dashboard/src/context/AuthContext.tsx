@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { logoutSession } from '../api/client';
 import { authApi } from '../api/endpoints';
 import { SESSION_EXPIRED_EVENT, tokens } from '../api/tokens';
 import { ADMIN_ROLES, type AuthResponse, type User } from '../api/types';
@@ -14,20 +15,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const logout = useCallback(() => {
-    tokens.clear();
+    // Not awaited: sign-out must not wait on the network. logoutSession clears the tokens itself.
+    void logoutSession();
     setUser(null);
   }, []);
 
-  // Restore the session after a reload (the API client refreshes an expired access token).
+  // Restore the session after a reload (the API client refreshes an expired access token). A
+  // session the server refuses is ended by the client itself; any other failure (backend down)
+  // keeps the tokens, so the next reload can restore the session.
   useEffect(() => {
     if (!tokens.access()) {
       return;
     }
     authApi.me()
       .then(setUser)
-      .catch(() => logout())
+      .catch(() => undefined)
       .finally(() => setRestoring(false));
-  }, [logout]);
+  }, []);
 
   useEffect(() => {
     const onExpired = () => setUser(null);

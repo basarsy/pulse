@@ -1,7 +1,11 @@
 package com.pulse.connected.auth;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Base64;
 import java.util.Set;
 import java.util.UUID;
 
@@ -11,7 +15,7 @@ class JwtServiceTest {
 
     private static final String SECRET = "test-secret-key-that-is-at-least-32-bytes-long!!";
 
-    private final JwtService jwtService = new JwtService(SECRET, 60_000, 120_000);
+    private final JwtService jwtService = new JwtService(SECRET, 60_000);
 
     private User user() {
         User user = new User();
@@ -31,30 +35,18 @@ class JwtServiceTest {
     }
 
     @Test
-    void refreshToken_IsRejectedAsAccessToken() {
-        String refreshToken = jwtService.generateRefreshToken(user());
+    void verifyAccessToken_ReturnsTheTokensExpiry() throws Exception {
+        String token = jwtService.generateAccessToken(user());
+        String payload = new String(Base64.getUrlDecoder().decode(token.split("\\.")[1]), StandardCharsets.UTF_8);
+        long exp = new ObjectMapper().readTree(payload).get("exp").asLong();
 
-        assertThat(jwtService.parseAccessToken(refreshToken)).isEmpty();
-    }
-
-    @Test
-    void accessToken_IsRejectedAsRefreshToken() {
-        String accessToken = jwtService.generateAccessToken(user());
-
-        assertThat(jwtService.parseRefreshToken(accessToken)).isEmpty();
-    }
-
-    @Test
-    void refreshToken_IsAcceptedAsRefreshToken() {
-        User user = user();
-        String token = jwtService.generateRefreshToken(user);
-
-        assertThat(jwtService.parseRefreshToken(token)).contains(user.getId());
+        assertThat(jwtService.verifyAccessToken(token)).get()
+                .extracting(JwtService.AccessToken::expiresAt).isEqualTo(Instant.ofEpochSecond(exp));
     }
 
     @Test
     void tokenSignedWithAnotherKey_IsRejected() {
-        JwtService other = new JwtService("another-secret-key-that-is-also-32-bytes-long!", 60_000, 120_000);
+        JwtService other = new JwtService("another-secret-key-that-is-also-32-bytes-long!", 60_000);
         String foreignToken = other.generateAccessToken(user());
 
         assertThat(jwtService.parseAccessToken(foreignToken)).isEmpty();

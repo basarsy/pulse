@@ -15,7 +15,8 @@ public class SecurityExceptionHandler {
 
     @ExceptionHandler(BadCredentialsException.class)
     public ResponseEntity<ErrorResponse> handleBadCredentials(BadCredentialsException ex) {
-        ErrorResponse response = ErrorResponse.of(HttpStatus.UNAUTHORIZED, "Invalid email or password");
+        // The message goes to the client as is: every BadCredentialsException message must be safe to show.
+        ErrorResponse response = ErrorResponse.of(HttpStatus.UNAUTHORIZED, ex.getMessage());
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(response);
     }
 

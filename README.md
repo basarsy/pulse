@@ -258,6 +258,23 @@ sequenceDiagram
   - [`OtaUpdateTimeoutTest`](pulse-monolith/src/test/java/com/pulse/connected/ota/OtaUpdateTimeoutTest.java): a silent vehicle's update times out while one that still reports keeps going; a stage where 2 of 3 vehicles timed out completes despite a 10% threshold; 1 failed and 2 timed out of 4 pauses at a 40% threshold; a late install replaces the timeout and records the vehicle's version; an update that reported after the job picked it isn't timed out.
   - [`QueuedCommandFlushTest`](pulse-monolith/src/test/java/com/pulse/connected/command/QueuedCommandFlushTest.java): a reconnect sends the queued command through a completed outbox publication, and the job sends a queued command that missed the flush.
 
+### 11. Sessions can be revoked, and live connections end with their token
+
+- **Problem:** refresh tokens were stateless JWTs valid for 24 hours. Logging out only cleared the browser's storage, so a leaked refresh token kept minting access tokens and nothing could revoke it. A STOMP session was authenticated once, on CONNECT, and kept receiving live updates after its access token expired.
+- **Decision:**
+  - A refresh token is an opaque random value stored as its SHA-256 hash (`refresh_tokens`). Every refresh replaces it with a new one in the same family (one family per login).
+  - Presenting a replaced token again is treated as theft and revokes the whole family, unless it was replaced less than 10 seconds ago (two tabs refreshing at once). The revocation repeats until nothing changes, so a successor that a concurrent refresh adds meanwhile is revoked too.
+  - `POST /auth/logout` revokes the family; the dashboard clears its storage first, then sends it.
+  - On CONNECT, each replica schedules a close of that WebSocket session (code `4001`) for the moment its access token expires. The dashboard refreshes before reconnecting, and stops reconnecting once the session is over.
+- **Ruled out:**
+  - A Redis denylist of logged-out tokens: no rotation or theft detection, and Redis on the login path.
+  - A per-user token version: logout would end every device's session.
+  - A periodic sweep of WebSocket sessions: every scheduled job holds a cluster-wide lock, but sessions live on one replica.
+- **Proof:**
+  - [`RefreshTokenFlowTest`](pulse-monolith/src/test/java/com/pulse/connected/auth/RefreshTokenFlowTest.java): a refresh returns a new token and the old one stops working; reusing an old token revokes the session; logout revokes it.
+  - [`RefreshTokenConcurrentReuseTest`](pulse-monolith/src/test/java/com/pulse/connected/auth/RefreshTokenConcurrentReuseTest.java) reuses an old token while an uncommitted refresh holds the next token's row lock and has added its successor. Every token of the family ends up revoked, including that successor; with a single revoking `UPDATE`, the successor stays valid.
+  - [`LiveUpdatesWebSocketTest`](pulse-monolith/src/test/java/com/pulse/connected/LiveUpdatesWebSocketTest.java) connects a real WebSocket client with an access token that expires within seconds; the server closes it with code `4001`.
+
 ---
 
 ## 🚀 Key Capabilities
@@ -265,7 +282,7 @@ sequenceDiagram
 - **Asynchronous Command Engine**: Remote commands (`LOCK`, `UNLOCK`, `REMOTE_START`, etc.) are queued and dispatched via Kafka, executed asynchronously by vehicles, and pushed in real time over STOMP WebSockets. A vehicle is marked offline after 60s without a heartbeat; commands for offline vehicles are queued and flushed when it reconnects. Queued commands expire after 15 minutes, so a stale `UNLOCK` never fires hours later, and dispatched commands time out 60s after they were sent. Queued commands are also sent by a periodic job if a vehicle is online but its reconnect flush missed them. Late or duplicate results never reopen a finished command. All limits are configurable (`pulse.connectivity.*`, `pulse.commands.*`).
 - **Fleet OTA Updates**: Staged canary rollouts (5% → 25% → 100%) with failure-rate monitoring that automatically pauses a rollout above a configurable threshold. A vehicle that reports no progress for 30 minutes is marked `TIMED_OUT`, so one silent vehicle cannot stall a rollout; timeouts are not failures and never pause it. Stages are increasing whole percentages ending at 100 and the threshold is 0–100; anything else is rejected with a `400` that names the problem.
 - **Telemetry Ingestion Pipeline**: Vehicle diagnostics (battery/fuel level, odometer, engine temperature, GPS) consumed from Kafka (`vehicle.telemetry`) and persisted in `telemetry_snapshots`.
-- **Security**: Stateless JWT with separate access and refresh token types, role-based access control (`OWNER`, `FAMILY_MEMBER`, `DEALER_STAFF`, `FLEET_ADMIN`, `SYSTEM_ADMIN`), and per-vehicle authorization on every vehicle-scoped endpoint. Self-registration always creates an `OWNER`.
+- **Security**: Short-lived JWT access tokens plus rotating, revocable refresh tokens (stored hashed; reuse revokes the session; logout revokes it), role-based access control (`OWNER`, `FAMILY_MEMBER`, `DEALER_STAFF`, `FLEET_ADMIN`, `SYSTEM_ADMIN`), and per-vehicle authorization on every vehicle-scoped endpoint. Self-registration always creates an `OWNER`.
 - **Idempotency & Rate Limiting**: per-user idempotency keys enforced by the database (a retry returns the original command, even when identical requests race; keys never expire; reusing a key for another vehicle or command type is a `409`), and a Redis fixed-window rate limit that only counts new commands (10 commands/min, `429` when exceeded), skipped and counted while Redis is unreachable.
 - **Reliable Messaging**: Transactional outbox for everything sent to vehicles, retries with backoff and dead-letter topics for everything received, plus Resilience4j circuit breaker and retry on Kafka sends.
 - **Live Fleet Dashboard**: React app with live command status, OTA rollout planning and progress over authenticated WebSockets (STOMP), with per-vehicle subscription authorisation.
@@ -288,7 +305,7 @@ sequenceDiagram
   - Infrastructure setup (`docker-compose.yml` with Postgres 16, Redis 7, Kafka in KRaft mode)
 - [x] **Phase 1 — Auth & Vehicle Core**
   - User registration (`/api/v1/auth/register`) & login (`/api/v1/auth/login`) with BCrypt password hashing
-  - Stateless JWT access and refresh tokens (`JwtService`, `JwtAuthenticationFilter`)
+  - Short-lived JWT access tokens (`JwtService`, `JwtAuthenticationFilter`) and rotating, revocable refresh tokens with reuse detection and logout (`RefreshTokenService`)
   - Role-Based Access Control
   - Vehicle registry CRUD & VIN uniqueness checks (`/api/v1/vehicles`)
   - SpEL method-security ownership and family member authorization (`/api/v1/vehicles/{id}/authorize`)

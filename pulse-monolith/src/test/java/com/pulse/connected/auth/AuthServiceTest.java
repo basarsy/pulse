@@ -36,6 +36,9 @@ class AuthServiceTest {
     @Mock
     private com.pulse.connected.common.AuditLogService auditLogService;
 
+    @Mock
+    private RefreshTokenService refreshTokens;
+
     @InjectMocks
     private AuthService authService;
 
@@ -60,7 +63,7 @@ class AuthServiceTest {
         when(passwordEncoder.encode("password123")).thenReturn("hashed_pass");
         when(userRepository.save(any(User.class))).thenReturn(sampleUser);
         when(jwtService.generateAccessToken(any(User.class))).thenReturn("mock_access_token");
-        when(jwtService.generateRefreshToken(any(User.class))).thenReturn("mock_refresh_token");
+        when(refreshTokens.issue(any(User.class))).thenReturn("mock_refresh_token");
         when(jwtService.getExpirationMs()).thenReturn(3600000L);
 
         AuthResponse response = authService.register(request);
@@ -91,7 +94,7 @@ class AuthServiceTest {
         when(userRepository.findByEmail("basar@example.com")).thenReturn(Optional.of(sampleUser));
         when(passwordEncoder.matches("password123", "hashed_pass")).thenReturn(true);
         when(jwtService.generateAccessToken(sampleUser)).thenReturn("mock_access_token");
-        when(jwtService.generateRefreshToken(sampleUser)).thenReturn("mock_refresh_token");
+        when(refreshTokens.issue(sampleUser)).thenReturn("mock_refresh_token");
 
         AuthResponse response = authService.login(request);
 

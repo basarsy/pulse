@@ -1,5 +1,8 @@
 package com.pulse.connected;
 
+import com.pulse.connected.auth.JwtService;
+import com.pulse.connected.auth.User;
+import com.pulse.connected.auth.UserRepository;
 import com.pulse.connected.websocket.LiveUpdates;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -13,8 +16,12 @@ import org.springframework.messaging.simp.stomp.StompSession;
 import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketHttpHeaders;
+import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
+import org.springframework.web.socket.handler.TextWebSocketHandler;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
 
 import java.lang.reflect.Type;
@@ -23,6 +30,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -150,6 +158,40 @@ class LiveUpdatesWebSocketTest extends AbstractIntegrationTest {
         owner.subscribe("/topic/rollouts/*", collectInto(new LinkedBlockingQueue<>()));
 
         await().atMost(TIMEOUT).until(() -> !owner.isConnected());
+    }
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Test
+    void sessionIsClosedWith4001WhenItsAccessTokenExpires() throws Exception {
+        String email = uniqueEmail("ws-expiry");
+        register(email);
+        User user = userRepository.findByEmail(email).orElseThrow();
+        // JWT expiry has one-second resolution, so this token has 3-4 s left.
+        String shortLived = new JwtService("integration-test-secret-key-at-least-32-bytes", 4000)
+                .generateAccessToken(user);
+
+        // A raw WebSocket client: the STOMP client does not expose the close code.
+        BlockingQueue<String> frames = new LinkedBlockingQueue<>();
+        CompletableFuture<CloseStatus> closed = new CompletableFuture<>();
+        WebSocketSession socket = new StandardWebSocketClient().execute(new TextWebSocketHandler() {
+            @Override
+            protected void handleTextMessage(WebSocketSession session, TextMessage message) {
+                frames.add(message.getPayload());
+            }
+
+            @Override
+            public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
+                closed.complete(status);
+            }
+        }, "ws://localhost:{port}/ws-pulse/websocket", port).get(10, TimeUnit.SECONDS);
+        socket.sendMessage(new TextMessage(
+                "CONNECT\naccept-version:1.2\nheart-beat:0,0\nAuthorization:Bearer " + shortLived + "\n\n\0"));
+
+        assertThat(frames.poll(10, TimeUnit.SECONDS)).startsWith("CONNECTED");
+        CloseStatus status = closed.get(15, TimeUnit.SECONDS);
+        assertThat(status.getCode()).isEqualTo(4001);
     }
 
     private StompSession connect(String accessToken) throws Exception {
