@@ -441,6 +441,8 @@ Docker Compose turns on demo data (`DEMO_ENABLED=true`): on first start the app 
 
 To try claiming a vehicle, sign in as `owner@pulse.demo`, open **My vehicles** → **Claim vehicle** and enter the VIN and code: `PLSLDEMO000000001` with `7K2Q-M9XD`, or `PLSLDEMO000000002` with `4RHN-8V3T`. Over the API, `POST /api/v1/vehicles/claim` with `{"vin": "PLSLDEMO000000001", "claimCode": "7K2Q-M9XD"}` does the same.
 
+If your demo volume was seeded before these vehicles existed, run `docker compose down -v` to reseed.
+
 As the admin, open **OTA Updates**, create a rollout of `v1.2.0` to `Pulse Aurora` and start it to watch it progress live; or open a vehicle and send it a remote command. These passwords are public, which is why demo data is off unless `DEMO_ENABLED` (or the `local` profile) turns it on.
 
 ### Option B: app from your IDE / Maven, infrastructure in Docker
