@@ -13,6 +13,16 @@ export class ApiError extends Error {
 let refreshInFlight: Promise<boolean> | null = null;
 
 /**
+ * Tabs share one token pair in localStorage and refresh tokens rotate, so a refresh can fail
+ * because another tab already rotated the token we sent. Then the stored token has changed and the
+ * session is still alive.
+ */
+function sessionRotatedElsewhere(sentRefreshToken: string): boolean {
+  const current = tokens.refresh();
+  return current !== null && current !== sentRefreshToken;
+}
+
+/**
  * Exchanges the refresh token for a new token pair. Concurrent callers share one request, so a
  * burst of 401s (several requests started with the same expired token) refreshes only once.
  */
@@ -30,19 +40,41 @@ export function refreshSession(): Promise<boolean> {
           body: JSON.stringify({ refreshToken }),
         });
         if (!response.ok) {
-          return false;
+          return sessionRotatedElsewhere(refreshToken);
         }
         const body = (await response.json()) as AuthResponse;
         tokens.set(body.accessToken, body.refreshToken);
         return true;
       } catch {
-        return false;
+        return sessionRotatedElsewhere(refreshToken);
       }
     })().finally(() => {
       refreshInFlight = null;
     });
   }
   return refreshInFlight;
+}
+
+/**
+ * Revokes the session on the server and clears the local tokens. The refresh token is read before
+ * clearing, and tokens are cleared even if the request fails. Uses fetch directly so a 401 here
+ * cannot trigger a refresh or end-session loop.
+ */
+export async function logoutSession(): Promise<void> {
+  const refreshToken = tokens.refresh();
+  try {
+    if (refreshToken) {
+      await fetch(`${API_URL}/auth/logout`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken }),
+      });
+    }
+  } catch {
+    // best effort: the local session ends regardless
+  } finally {
+    tokens.clear();
+  }
 }
 
 function endSession() {

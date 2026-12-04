@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, request } from './client';
+import { ApiError, logoutSession, request } from './client';
 import { SESSION_EXPIRED_EVENT, tokens } from './tokens';
 
 function json(status: number, body: unknown = {}): Response {
@@ -95,6 +95,50 @@ describe('api client', () => {
 
     await expect(request('/rollouts', { method: 'POST' }))
       .rejects.toMatchObject({ status: 400, message: 'stagePercentages: the last stage must be 100' });
+  });
+
+  it('keeps the session when another tab rotated the token', async () => {
+    tokens.set('expired', 'refresh-1');
+    const expired = vi.fn();
+    window.addEventListener(SESSION_EXPIRED_EVENT, expired);
+    fetchMock
+      .mockResolvedValueOnce(json(401))
+      .mockImplementationOnce(() => {
+        tokens.set('access-2', 'refresh-2');
+        return Promise.resolve(json(401));
+      })
+      .mockResolvedValueOnce(json(200, { ok: true }));
+
+    await expect(request('/vehicles')).resolves.toEqual({ ok: true });
+
+    expect(fetchMock.mock.calls[2][1].headers.Authorization).toBe('Bearer access-2');
+    expect(expired).not.toHaveBeenCalled();
+    expect(tokens.refresh()).toBe('refresh-2');
+    window.removeEventListener(SESSION_EXPIRED_EVENT, expired);
+  });
+
+  it('logs out on the server before clearing tokens', async () => {
+    tokens.set('access-1', 'refresh-1');
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+    await logoutSession();
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('/api/v1/auth/logout');
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body)).toEqual({ refreshToken: 'refresh-1' });
+    expect(tokens.access()).toBeNull();
+    expect(tokens.refresh()).toBeNull();
+  });
+
+  it('clears tokens even when the logout request fails', async () => {
+    tokens.set('access-1', 'refresh-1');
+    fetchMock.mockRejectedValueOnce(new TypeError('network down'));
+
+    await logoutSession();
+
+    expect(tokens.access()).toBeNull();
+    expect(tokens.refresh()).toBeNull();
   });
 
   it('falls back to message without details', async () => {

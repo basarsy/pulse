@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { logoutSession } from '../api/client';
 import { authApi } from '../api/endpoints';
 import { SESSION_EXPIRED_EVENT, tokens } from '../api/tokens';
 import { ADMIN_ROLES, type AuthResponse, type User } from '../api/types';
@@ -14,7 +15,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const logout = useCallback(() => {
-    tokens.clear();
+    // Not awaited: sign-out must not wait on the network. logoutSession clears the tokens itself.
+    void logoutSession();
     setUser(null);
   }, []);
 

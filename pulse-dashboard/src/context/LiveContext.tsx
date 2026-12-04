@@ -48,6 +48,11 @@ export const LiveProvider: React.FC<{ children: React.ReactNode }> = ({ children
       brokerURL: brokerUrl(),
       reconnectDelay: 5000,
       beforeConnect: async () => {
+        // The server closes the socket when the access token expires; reconnect with a fresh one.
+        const expiresAt = tokens.accessExpiresAt();
+        if (expiresAt === null || expiresAt - Date.now() < 30_000) {
+          await refreshSession();
+        }
         client.connectHeaders = { Authorization: `Bearer ${tokens.access() ?? ''}` };
       },
       onConnect: () => {
