@@ -11,7 +11,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
-import java.util.UUID;
 
 import com.pulse.connected.common.AuditLogService;
 
@@ -22,12 +21,15 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final AuditLogService auditLogService;
+    private final RefreshTokenService refreshTokens;
 
-    public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, JwtService jwtService, AuditLogService auditLogService) {
+    public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, JwtService jwtService,
+                       AuditLogService auditLogService, RefreshTokenService refreshTokens) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.auditLogService = auditLogService;
+        this.refreshTokens = refreshTokens;
     }
 
     @Transactional
@@ -50,7 +52,7 @@ public class AuthService {
         User savedUser = userRepository.save(user);
         auditLogService.log(savedUser.getId(), "USER_REGISTERED", "User", savedUser.getId().toString(), null);
 
-        return issueTokens(savedUser);
+        return issueTokens(savedUser, refreshTokens.issue(savedUser));
     }
 
     public AuthResponse login(LoginRequest request) {
@@ -63,18 +65,24 @@ public class AuthService {
         
         auditLogService.log(user.getId(), "USER_LOGIN", "User", user.getId().toString(), null);
 
-        return issueTokens(user);
+        return issueTokens(user, refreshTokens.issue(user));
     }
 
+    // Deliberately not @Transactional: rotate runs in its own transaction, so a reuse-triggered revocation commits.
     public AuthResponse refreshToken(RefreshTokenRequest request) {
-        String refreshToken = request.refreshToken();
-        UUID userId = jwtService.parseRefreshToken(refreshToken)
+        RefreshTokenService.Rotation rotation = refreshTokens.rotate(request.refreshToken())
                 .orElseThrow(() -> new BadCredentialsException("Invalid or expired refresh token"));
 
-        User user = userRepository.findById(userId)
+        User user = userRepository.findById(rotation.userId())
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
-        return issueTokens(user);
+        return issueTokens(user, rotation.refreshToken());
+    }
+
+    /** Ends the session the token belongs to. Succeeds for unknown tokens too, so it reveals nothing. */
+    public void logout(RefreshTokenRequest request) {
+        refreshTokens.revoke(request.refreshToken()).ifPresent(userId ->
+                auditLogService.log(userId, "USER_LOGOUT", "User", userId.toString(), null));
     }
 
     /**
@@ -85,10 +93,10 @@ public class AuthService {
         return email.trim().toLowerCase(Locale.ROOT);
     }
 
-    private AuthResponse issueTokens(User user) {
+    private AuthResponse issueTokens(User user, String refreshToken) {
         return new AuthResponse(
                 jwtService.generateAccessToken(user),
-                jwtService.generateRefreshToken(user),
+                refreshToken,
                 "Bearer",
                 jwtService.getExpirationMs(),
                 mapToUserResponse(user));
