@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
@@ -56,14 +57,22 @@ public class JwtService {
      * tokens signed with another key, and expired or malformed tokens.
      */
     public Optional<UUID> parseAccessToken(String token) {
-        return parse(token, ACCESS);
+        return verifyAccessToken(token).map(AccessToken::userId);
+    }
+
+    /** Like {@link #parseAccessToken}, but also returns when the token expires. */
+    public Optional<AccessToken> verifyAccessToken(String token) {
+        return verify(token, ACCESS);
+    }
+
+    public record AccessToken(UUID userId, Instant expiresAt) {
     }
 
     public long getExpirationMs() {
         return expirationMs;
     }
 
-    private Optional<UUID> parse(String token, String expectedType) {
+    private Optional<AccessToken> verify(String token, String expectedType) {
         try {
             Claims claims = Jwts.parser()
                     .verifyWith(key)
@@ -73,7 +82,7 @@ public class JwtService {
             if (!expectedType.equals(claims.get(TYPE_CLAIM, String.class))) {
                 return Optional.empty();
             }
-            return Optional.of(UUID.fromString(claims.getSubject()));
+            return Optional.of(new AccessToken(UUID.fromString(claims.getSubject()), claims.getExpiration().toInstant()));
         } catch (JwtException | IllegalArgumentException e) {
             return Optional.empty();
         }
