@@ -20,7 +20,6 @@ public class SecurityExceptionHandler {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(response);
     }
 
-
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ErrorResponse> handleAccessDenied(AccessDeniedException ex) {
         ErrorResponse response = ErrorResponse.of(HttpStatus.FORBIDDEN, "Access denied: You do not have permission to access this resource");

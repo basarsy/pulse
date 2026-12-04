@@ -25,6 +25,10 @@ import java.util.function.Supplier;
  * (counted in the skip metric, warned about at most once a minute), so a Redis outage never blocks
  * the guarded action. All throttles share the {@code redisRateLimit} circuit breaker: they fail on
  * the same Redis.
+ *
+ * <p>The check ({@code lockedFor}) and the count ({@code recordFailure}) are separate Redis calls,
+ * so parallel attempts from one key can exceed the limit slightly; that is fine for the code space
+ * and passwords this guards.
  */
 public class FailureThrottle {
 

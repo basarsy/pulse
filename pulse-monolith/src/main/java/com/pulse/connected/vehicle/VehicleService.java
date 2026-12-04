@@ -87,7 +87,7 @@ public class VehicleService {
         // second sees the cleared hash and fails.
         Vehicle vehicle = vehicleRepository.findByVinForUpdate(request.vin().strip().toUpperCase(Locale.ROOT)).orElse(null);
         String submittedHash = ClaimCodes.hash(ClaimCodes.normalise(request.claimCode()));
-        if (vehicle == null || vehicle.getClaimCodeHash() == null || !MessageDigest.isEqual(
+        if (vehicle == null || vehicle.getOwner() != null || vehicle.getClaimCodeHash() == null || !MessageDigest.isEqual(
                 vehicle.getClaimCodeHash().getBytes(StandardCharsets.UTF_8),
                 submittedHash.getBytes(StandardCharsets.UTF_8))) {
             claimThrottle.recordFailure(throttleKey);

@@ -3,6 +3,8 @@ package com.pulse.connected.vehicle;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.pulse.connected.AbstractIntegrationTest;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -21,6 +23,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class VehicleClaimTest extends AbstractIntegrationTest {
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     private static final String CODE_FORMAT = "^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$";
     private static final String INVALID = "Invalid VIN or claim code";
@@ -102,7 +107,20 @@ class VehicleClaimTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void codeWorksOnce() throws Exception {
+    void aCodeNeverTransfersAnOwnedVehicle() throws Exception {
+        UUID vehicleId = UUID.fromString(createVehicle(registerAndGetToken("holder")));
+        String vin = jdbc.queryForObject("SELECT vin FROM vehicles WHERE id = ?", String.class, vehicleId);
+        jdbc.update("UPDATE vehicles SET claim_code_hash = ? WHERE id = ?", ClaimCodes.hashOf("7K2Q-M9XD"), vehicleId);
+        UUID ownerBefore = jdbc.queryForObject("SELECT owner_id FROM vehicles WHERE id = ?", UUID.class, vehicleId);
+
+        claimRejected(registerAndGetToken("thief"), vin, "7K2Q-M9XD");
+
+        UUID ownerAfter = jdbc.queryForObject("SELECT owner_id FROM vehicles WHERE id = ?", UUID.class, vehicleId);
+        assertThat(ownerAfter).isEqualTo(ownerBefore);
+    }
+
+    @Test
+    void codeWorksOnce()throws Exception {
         Registered reg = registerByStaff();
         String first = registerAndGetToken("first");
         String second = registerAndGetToken("second");

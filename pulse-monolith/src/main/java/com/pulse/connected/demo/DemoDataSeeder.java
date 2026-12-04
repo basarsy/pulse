@@ -169,7 +169,7 @@ public class DemoDataSeeder implements ApplicationRunner {
                 vehicles.save(unclaimed);
             }
 
-            UUID campaignId =completedRollout(rolledOut, rolledOutModel, admin, weekAgo.plus(Duration.ofHours(1)));
+            UUID campaignId = completedRollout(rolledOut, rolledOutModel, admin, weekAgo.plus(Duration.ofHours(1)));
             vehicles.flush();
             backdateCreation(campaignId);
             return true;
@@ -180,7 +180,9 @@ public class DemoDataSeeder implements ApplicationRunner {
     private boolean anyDemoRowExists() {
         return users.existsByEmail(OWNER_EMAIL)
                 || VERSIONS.stream().anyMatch(versions::existsByVersionLabel)
-                || FLEET.stream().anyMatch(model -> vehicles.existsByVin(vin(model, 1)));
+                || FLEET.stream().anyMatch(model -> vehicles.existsByVin(vin(model, 1)))
+                || vehicles.existsByVin(vin(UNCLAIMED, 1))
+                || vehicles.existsByVin(vin(UNCLAIMED, 2));
     }
 
     private static String vin(Model model, int number) {
