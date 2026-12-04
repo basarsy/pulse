@@ -1,7 +1,11 @@
 package com.pulse.connected.auth;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Base64;
 import java.util.Set;
 import java.util.UUID;
 
@@ -30,6 +34,15 @@ class JwtServiceTest {
         assertThat(jwtService.parseAccessToken(token)).contains(user.getId());
     }
 
+    @Test
+    void verifyAccessToken_ReturnsTheTokensExpiry() throws Exception {
+        String token = jwtService.generateAccessToken(user());
+        String payload = new String(Base64.getUrlDecoder().decode(token.split("\\.")[1]), StandardCharsets.UTF_8);
+        long exp = new ObjectMapper().readTree(payload).get("exp").asLong();
+
+        assertThat(jwtService.verifyAccessToken(token)).get()
+                .extracting(JwtService.AccessToken::expiresAt).isEqualTo(Instant.ofEpochSecond(exp));
+    }
 
     @Test
     void tokenSignedWithAnotherKey_IsRejected() {

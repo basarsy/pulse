@@ -78,8 +78,9 @@ public class RefreshTokenService {
         }
         if (token.getReplacedAt() != null) {
             if (token.getReplacedAt().plus(REUSE_GRACE).isBefore(now)) {
-                repository.revokeFamily(token.getFamilyId(), now);
-                auditLogService.log(token.getUserId(), "REFRESH_TOKEN_REUSE", "USER",
+                revokeFamily(token.getFamilyId(), now);
+                log.warn("Refresh token reuse: revoked token family {} of user {}", token.getFamilyId(), token.getUserId());
+                auditLogService.log(token.getUserId(), "REFRESH_TOKEN_REUSE", "User",
                         token.getUserId().toString(), Map.of("familyId", token.getFamilyId().toString()));
             }
             return Optional.empty();
@@ -93,9 +94,22 @@ public class RefreshTokenService {
     @Transactional
     public Optional<UUID> revoke(String rawToken) {
         return repository.findByTokenHashForUpdate(hash(rawToken)).map(token -> {
-            repository.revokeFamily(token.getFamilyId(), clock.instant());
+            revokeFamily(token.getFamilyId(), clock.instant());
             return token.getUserId();
         });
+    }
+
+    /**
+     * Revokes every token of the family, including one a concurrent rotation is adding. Under READ
+     * COMMITTED a single UPDATE can miss it: the statement's snapshot is taken before that rotation
+     * commits its new token. So repeat until a pass changes nothing; each pass takes a fresh
+     * snapshot. Rows already revoked stay locked by this transaction, so a later rotation of one
+     * of them waits for the commit and then sees it revoked.
+     */
+    private void revokeFamily(UUID familyId, Instant now) {
+        while (repository.revokeFamily(familyId, now) > 0) {
+            // another pass: a token may have been added since this one's snapshot
+        }
     }
 
     @Scheduled(cron = "0 30 3 * * *")

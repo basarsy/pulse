@@ -56,7 +56,7 @@ class RefreshTokenFlowTest extends AbstractIntegrationTest {
         String a = register(uniqueEmail("reuse")).get("refreshToken").asText();
         String b = refresh(a).get("refreshToken").asText();
 
-        int updated = jdbc.update("UPDATE refresh_tokens SET replaced_at = now() - interval '11 seconds' WHERE token_hash = ?",
+        int updated = jdbc.update("UPDATE refresh_tokens SET replaced_at = replaced_at - interval '11 seconds' WHERE token_hash = ?",
                 hash(a));
         assertThat(updated).isEqualTo(1);
 

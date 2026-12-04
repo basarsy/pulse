@@ -8,9 +8,12 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.messaging.SessionDisconnectEvent;
 
+import org.assertj.core.api.InstanceOfAssertFactories;
+
 import java.time.Duration;
 import java.time.Instant;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -54,6 +57,18 @@ class SessionExpiryTest {
         Thread.sleep(600);
 
         verify(sessions, never()).close(anyString(), any());
+    }
+
+    @Test
+    void reschedulingReplacesTheEarlierClose() throws InterruptedException {
+        expiry.closeAt("s1", Instant.now().plusMillis(200));
+        expiry.closeAt("s1", Instant.now().plusSeconds(60));
+
+        Thread.sleep(600);
+        verify(sessions, never()).close(anyString(), any());
+
+        expiry.cancel("s1"); // the newer close is still tracked, so it can be cancelled
+        assertThat(expiry).extracting("pending").asInstanceOf(InstanceOfAssertFactories.MAP).isEmpty();
     }
 
     @Test

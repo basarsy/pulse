@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Closes a STOMP session when the access token it connected with expires; the token is only
@@ -40,10 +41,20 @@ class SessionExpiry {
     }
 
     void closeAt(String sessionId, Instant at) {
-        pending.put(sessionId, scheduler.schedule(() -> {
-            pending.remove(sessionId);
+        AtomicReference<ScheduledFuture<?>> self = new AtomicReference<>();
+        ScheduledFuture<?> future = scheduler.schedule(() -> {
+            // Only this task's own entry: a newer one for the same session must stay cancellable.
+            ScheduledFuture<?> own = self.get();
+            if (own != null) {
+                pending.remove(sessionId, own);
+            }
             sessions.close(sessionId, TOKEN_EXPIRED);
-        }, at));
+        }, at);
+        self.set(future);
+        ScheduledFuture<?> previous = pending.put(sessionId, future);
+        if (previous != null) {
+            previous.cancel(false);
+        }
     }
 
     void cancel(String sessionId) {
