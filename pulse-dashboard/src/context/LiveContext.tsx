@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Client, type StompSubscription } from '@stomp/stompjs';
-import { refreshSession } from '../api/client';
+import { ensureFreshAccessToken, refreshSession } from '../api/client';
 import { tokens } from '../api/tokens';
 import { useAuth } from './auth';
 import { LiveContext, type Listener } from './live';
@@ -49,9 +49,10 @@ export const LiveProvider: React.FC<{ children: React.ReactNode }> = ({ children
       reconnectDelay: 5000,
       beforeConnect: async () => {
         // The server closes the socket when the access token expires; reconnect with a fresh one.
-        const expiresAt = tokens.accessExpiresAt();
-        if (expiresAt === null || expiresAt - Date.now() < 30_000) {
-          await refreshSession();
+        // If the session is over (refresh refused), it has been ended: stop reconnecting.
+        if (!(await ensureFreshAccessToken())) {
+          void client.deactivate();
+          return;
         }
         client.connectHeaders = { Authorization: `Bearer ${tokens.access() ?? ''}` };
       },

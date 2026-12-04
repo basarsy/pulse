@@ -10,7 +10,14 @@ export class ApiError extends Error {
   }
 }
 
-let refreshInFlight: Promise<boolean> | null = null;
+/**
+ * How a refresh ended: `refreshed` (a usable token pair is stored, possibly rotated by another tab),
+ * `rejected` (no refresh token, or the server refused it: the session is over) or `unreachable`
+ * (network or server error: the session may still be alive).
+ */
+type RefreshOutcome = 'refreshed' | 'rejected' | 'unreachable';
+
+let refreshInFlight: Promise<RefreshOutcome> | null = null;
 
 /**
  * Tabs share one token pair in localStorage and refresh tokens rotate, so a refresh can fail
@@ -22,17 +29,14 @@ function sessionRotatedElsewhere(sentRefreshToken: string): boolean {
   return current !== null && current !== sentRefreshToken;
 }
 
-/**
- * Exchanges the refresh token for a new token pair. Concurrent callers share one request, so a
- * burst of 401s (several requests started with the same expired token) refreshes only once.
- */
-export function refreshSession(): Promise<boolean> {
+function refresh(): Promise<RefreshOutcome> {
   const refreshToken = tokens.refresh();
   if (!refreshToken) {
-    return Promise.resolve(false);
+    return Promise.resolve('rejected');
   }
   if (!refreshInFlight) {
-    refreshInFlight = (async () => {
+    refreshInFlight = (async (): Promise<RefreshOutcome> => {
+      const failed = (outcome: RefreshOutcome) => (sessionRotatedElsewhere(refreshToken) ? 'refreshed' : outcome);
       try {
         const response = await fetch(`${API_URL}/auth/refresh`, {
           method: 'POST',
@@ -40,13 +44,18 @@ export function refreshSession(): Promise<boolean> {
           body: JSON.stringify({ refreshToken }),
         });
         if (!response.ok) {
-          return sessionRotatedElsewhere(refreshToken);
+          return failed(response.status >= 400 && response.status < 500 ? 'rejected' : 'unreachable');
         }
         const body = (await response.json()) as AuthResponse;
+        // Storage changed while the request was in flight (logout, or a new login or rotation in
+        // another tab): writing this response would restore a session that has since ended.
+        if (tokens.refresh() !== refreshToken) {
+          return failed('rejected');
+        }
         tokens.set(body.accessToken, body.refreshToken);
-        return true;
+        return 'refreshed';
       } catch {
-        return sessionRotatedElsewhere(refreshToken);
+        return failed('unreachable');
       }
     })().finally(() => {
       refreshInFlight = null;
@@ -56,30 +65,65 @@ export function refreshSession(): Promise<boolean> {
 }
 
 /**
- * Revokes the session on the server and clears the local tokens. The refresh token is read before
- * clearing, and tokens are cleared even if the request fails. Uses fetch directly so a 401 here
- * cannot trigger a refresh or end-session loop.
+ * Exchanges the refresh token for a new token pair. Concurrent callers share one request, so a
+ * burst of 401s (several requests started with the same expired token) refreshes only once.
+ */
+export async function refreshSession(): Promise<boolean> {
+  return (await refresh()) === 'refreshed';
+}
+
+/**
+ * Clears the local tokens, then revokes the session on the server. Clearing first means a reload
+ * or a closed tab mid-request cannot bring the session back, and a late response cannot wipe a new
+ * login; `keepalive` lets the request outlive the page. Uses fetch directly so a 401 here cannot
+ * trigger a refresh or end-session loop.
  */
 export async function logoutSession(): Promise<void> {
   const refreshToken = tokens.refresh();
+  tokens.clear();
+  if (!refreshToken) {
+    return;
+  }
   try {
-    if (refreshToken) {
-      await fetch(`${API_URL}/auth/logout`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refreshToken }),
-      });
-    }
+    await fetch(`${API_URL}/auth/logout`, {
+      method: 'POST',
+      keepalive: true,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+    });
   } catch {
-    // best effort: the local session ends regardless
-  } finally {
-    tokens.clear();
+    // best effort: the local session has already ended
   }
 }
 
 function endSession() {
   tokens.clear();
   window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+}
+
+/** Refresh an access token this close to expiry before using it for a long-lived connection. */
+const FRESHNESS_MARGIN_MS = 30_000;
+
+/**
+ * Makes sure the stored access token is usable before (re)connecting, refreshing it if it expires
+ * soon. Returns false when the session is over (the token expired or is missing and the refresh was
+ * refused); the session has then been ended. A server that cannot be reached does not end it.
+ */
+export async function ensureFreshAccessToken(): Promise<boolean> {
+  const expiresAt = tokens.accessExpiresAt();
+  if (expiresAt !== null && expiresAt - Date.now() >= FRESHNESS_MARGIN_MS) {
+    return true;
+  }
+  const outcome = await refresh();
+  if (outcome !== 'rejected') {
+    return true;
+  }
+  const current = tokens.accessExpiresAt();
+  if (current !== null && current > Date.now()) {
+    return true;
+  }
+  endSession();
+  return false;
 }
 
 async function send(path: string, init: RequestInit): Promise<Response> {
