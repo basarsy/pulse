@@ -271,7 +271,8 @@ All endpoints are versioned under `/api/v1`.
 ### 7.2 Vehicle Management
 | Method | Endpoint | Description | Roles |
 |---|---|---|---|
-| POST | `/api/v1/vehicles` | Register a vehicle (VIN, model) | OWNER, DEALER_STAFF |
+| POST | `/api/v1/vehicles` | Register a vehicle (VIN, model) without an owner; returns it with a one-time claim code (`201 {vehicle, claimCode}`) | DEALER_STAFF, FLEET_ADMIN, SYSTEM_ADMIN |
+| POST | `/api/v1/vehicles/claim` | Claim a registered vehicle with its VIN and claim code; invalid VIN or code is `400`, repeated failures `429` | OWNER |
 | GET | `/api/v1/vehicles/{id}` | Get vehicle details/state | Owner, authorized family member |
 | GET | `/api/v1/vehicles` | List my vehicles | Authenticated |
 | POST | `/api/v1/vehicles/{id}/authorize` | Grant a family member access | OWNER |

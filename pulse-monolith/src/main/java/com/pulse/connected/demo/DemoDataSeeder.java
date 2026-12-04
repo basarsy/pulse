@@ -14,6 +14,7 @@ import com.pulse.connected.ota.SoftwareVersion;
 import com.pulse.connected.ota.SoftwareVersionRepository;
 import com.pulse.connected.ota.VehicleUpdateStatus;
 import com.pulse.connected.ota.VehicleUpdateStatusRepository;
+import com.pulse.connected.vehicle.ClaimCodes;
 import com.pulse.connected.vehicle.Vehicle;
 import com.pulse.connected.vehicle.VehicleRepository;
 import org.slf4j.Logger;
@@ -41,7 +42,8 @@ import java.util.UUID;
  * {@code pulse.demo.enabled=true} (Docker Compose sets {@code DEMO_ENABLED}); the demo logins have
  * published passwords, so it must never be enabled anywhere else. Meant for a single instance.
  *
- * <p>Creates a fleet admin and an owner, 30 vehicles across three made-up models, versions
+ * <p>Creates a fleet admin and an owner, 30 vehicles across three made-up models plus two unowned
+ * "Pulse Lumen" vehicles to claim with published claim codes, versions
  * v1.0.0 (installed fleet-wide), v1.1.0 (already rolled out to Pulse Vela by a completed campaign)
  * and v1.2.0 (ready to roll out). Rows are written through the entities; afterwards one SQL step
  * moves their creation times a week back, because {@code @CreationTimestamp} always stamps "now"
@@ -68,6 +70,9 @@ public class DemoDataSeeder implements ApplicationRunner {
             new Model("Pulse Aurora", 'A', 12, 2024),
             new Model("Pulse Vela", 'V', 10, 2023),
             new Model("Pulse Terra", 'T', 8, 2025));
+    /** Two new, unowned vehicles the demo owner can claim; the codes are published in the README. */
+    private static final Model UNCLAIMED = new Model("Pulse Lumen", 'L', 2, 2025);
+    private static final List<String> UNCLAIMED_CODES = List.of("7K2Q-M9XD", "4RHN-8V3T");
     private static final int OWNER_VEHICLES = 3;
     private static final Duration AGE = Duration.ofDays(7);
 
@@ -149,6 +154,21 @@ public class DemoDataSeeder implements ApplicationRunner {
                 }
             }
 
+            for (int i = 0; i < UNCLAIMED_CODES.size(); i++) {
+                Vehicle unclaimed = Vehicle.builder()
+                        .vin(vin(UNCLAIMED, i + 1))
+                        .model(UNCLAIMED.name())
+                        .modelYear(UNCLAIMED.year())
+                        .authorizedUsers(new HashSet<>())
+                        .connectivityState(ConnectivityState.OFFLINE)
+                        .currentSoftwareVersion(BASELINE)
+                        .batteryOrFuelLevel(80.0 - i * 10)
+                        .odometerKm(12.0 + i * 8)
+                        .build();
+                unclaimed.setClaimCodeHash(ClaimCodes.hashOf(UNCLAIMED_CODES.get(i)));
+                vehicles.save(unclaimed);
+            }
+
             UUID campaignId = completedRollout(rolledOut, rolledOutModel, admin, weekAgo.plus(Duration.ofHours(1)));
             vehicles.flush();
             backdateCreation(campaignId);
@@ -160,7 +180,9 @@ public class DemoDataSeeder implements ApplicationRunner {
     private boolean anyDemoRowExists() {
         return users.existsByEmail(OWNER_EMAIL)
                 || VERSIONS.stream().anyMatch(versions::existsByVersionLabel)
-                || FLEET.stream().anyMatch(model -> vehicles.existsByVin(vin(model, 1)));
+                || FLEET.stream().anyMatch(model -> vehicles.existsByVin(vin(model, 1)))
+                || vehicles.existsByVin(vin(UNCLAIMED, 1))
+                || vehicles.existsByVin(vin(UNCLAIMED, 2));
     }
 
     private static String vin(Model model, int number) {

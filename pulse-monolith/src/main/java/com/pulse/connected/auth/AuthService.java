@@ -1,8 +1,11 @@
 package com.pulse.connected.auth;
 
 import com.pulse.connected.auth.dto.*;
+import com.pulse.connected.common.FailureThrottle;
 import com.pulse.connected.common.exception.DuplicateResourceException;
 import com.pulse.connected.common.exception.ResourceNotFoundException;
+import com.pulse.connected.common.exception.ThrottledException;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -22,11 +25,11 @@ public class AuthService {
     private final JwtService jwtService;
     private final AuditLogService auditLogService;
     private final RefreshTokenService refreshTokens;
-    private final LoginThrottle loginThrottle;
+    private final FailureThrottle loginThrottle;
 
     public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, JwtService jwtService,
                        AuditLogService auditLogService, RefreshTokenService refreshTokens,
-                       LoginThrottle loginThrottle) {
+                       @Qualifier("loginThrottle") FailureThrottle loginThrottle) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
@@ -62,7 +65,7 @@ public class AuthService {
         String email = normaliseEmail(request.email());
         // Checked before the password, so a locked account can't be probed with more guesses.
         loginThrottle.lockedFor(email).ifPresent(retryAfter -> {
-            throw new LoginThrottledException(retryAfter);
+            throw new ThrottledException("Too many failed sign-in attempts. Try again later.", retryAfter);
         });
 
         User user = userRepository.findByEmail(email)

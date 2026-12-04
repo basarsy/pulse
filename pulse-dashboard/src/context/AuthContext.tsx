@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { logoutSession } from '../api/client';
 import { authApi } from '../api/endpoints';
 import { SESSION_EXPIRED_EVENT, tokens } from '../api/tokens';
-import { ADMIN_ROLES, type AuthResponse, type User } from '../api/types';
+import { ADMIN_ROLES, STAFF_ROLES, type AuthResponse, type User } from '../api/types';
 import { AuthContext } from './auth';
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -48,9 +48,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [startSession]);
 
   const isAdmin = !!user?.roles.some(role => ADMIN_ROLES.includes(role));
+  const canRegisterVehicles = !!user?.roles.some(role => STAFF_ROLES.includes(role));
 
   return (
-    <AuthContext.Provider value={{ user, isAuthenticated: !!user, isAdmin, restoring, login, register, logout }}>
+    <AuthContext.Provider value={{ user, isAuthenticated: !!user, isAdmin, canRegisterVehicles, restoring, login, register, logout }}>
       {children}
     </AuthContext.Provider>
   );

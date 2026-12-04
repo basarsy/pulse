@@ -2,7 +2,11 @@ package com.pulse.connected;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.pulse.connected.auth.Role;
+import com.pulse.connected.auth.User;
+import com.pulse.connected.auth.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -12,6 +16,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 
+import java.util.Set;
 import java.util.UUID;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -58,6 +63,12 @@ public abstract class AbstractIntegrationTest {
     @Autowired
     protected ObjectMapper json;
 
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
     protected JsonNode register(String email) throws Exception {
         String body = """
                 {"email":"%s","password":"secret123","fullName":"Integration Test"}
@@ -86,15 +97,38 @@ public abstract class AbstractIntegrationTest {
         return createVehicle(accessToken, "BMW iX xDrive50");
     }
 
-    protected String createVehicle(String accessToken, String model) throws Exception {
+    /**
+     * Registers a vehicle the way production does: staff register it and receive a claim code, then
+     * the owner claims it. Returns the vehicle id.
+     */
+    protected String createVehicle(String ownerToken, String model) throws Exception {
         String vin = ("WBA" + UUID.randomUUID().toString().replace("-", "")).substring(0, 17).toUpperCase();
-        String response = mvc.perform(post("/api/v1/vehicles")
-                        .header("Authorization", "Bearer " + accessToken)
+        String registered = mvc.perform(post("/api/v1/vehicles")
+                        .header("Authorization", "Bearer " + staffToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"vin\":\"%s\",\"model\":\"%s\",\"modelYear\":2026}".formatted(vin, model)))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
-        return json.readTree(response).get("id").asText();
+        String claimCode = json.readTree(registered).get("claimCode").asText();
+        String claimed = mvc.perform(post("/api/v1/vehicles/claim")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"vin\":\"%s\",\"claimCode\":\"%s\"}".formatted(vin, claimCode)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return json.readTree(claimed).get("id").asText();
+    }
+
+    /** Access token of a fresh DEALER_STAFF user (public registration only creates owners). */
+    protected String staffToken() throws Exception {
+        String email = uniqueEmail("staff");
+        userRepository.save(User.builder()
+                .email(email)
+                .passwordHash(passwordEncoder.encode("secret123"))
+                .fullName("Dealer Staff")
+                .roles(Set.of(Role.DEALER_STAFF))
+                .build());
+        return login(email).get("accessToken").asText();
     }
 
     protected static String uniqueEmail(String prefix) {

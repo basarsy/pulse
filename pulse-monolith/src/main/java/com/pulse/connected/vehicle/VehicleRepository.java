@@ -1,6 +1,8 @@
 package com.pulse.connected.vehicle;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -17,6 +19,11 @@ public interface VehicleRepository extends JpaRepository<Vehicle, UUID> {
     Optional<Vehicle> findByVin(String vin);
 
     boolean existsByVin(String vin);
+
+    /** Locks the row until the transaction ends, so two simultaneous claims of one vehicle run one after the other. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT v FROM Vehicle v WHERE v.vin = :vin")
+    Optional<Vehicle> findByVinForUpdate(@Param("vin") String vin);
 
     @Query("SELECT DISTINCT v FROM Vehicle v LEFT JOIN v.authorizedUsers au WHERE v.owner.id = :userId OR au.id = :userId")
     List<Vehicle> findAllAccessibleByUserId(@Param("userId") UUID userId);
