@@ -207,7 +207,7 @@ export default function VehicleDetailPage() {
         {tab === 'overview' && (
           <Panel title="Details">
             <div className={styles.details}>
-              <Stat label="Owner" value={vehicle.ownerEmail} />
+              <Stat label="Owner" value={vehicle.ownerEmail ?? 'Unclaimed'} />
               <Stat label="Registered" value={dateTime(vehicle.createdAt)} />
             </div>
           </Panel>

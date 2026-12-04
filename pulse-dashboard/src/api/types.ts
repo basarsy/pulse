@@ -35,8 +35,8 @@ export interface Vehicle {
   vin: string;
   model: string;
   modelYear: number;
-  ownerId: string;
-  ownerEmail: string;
+  ownerId: string | null;
+  ownerEmail: string | null;
   connectivityState: ConnectivityState;
   currentSoftwareVersion: string | null;
   batteryOrFuelLevel: number | null;

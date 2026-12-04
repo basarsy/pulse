@@ -26,6 +26,7 @@ function RegisterVehicleForm({ onRegistered }: { onRegistered: () => void }) {
     e.preventDefault();
     setSaving(true);
     setError('');
+    setRegistered(null);
     try {
       setRegistered(await vehicleApi.register(vin.trim().toUpperCase(), model.trim(), modelYear));
       setVin('');
@@ -62,7 +63,7 @@ function RegisterVehicleForm({ onRegistered }: { onRegistered: () => void }) {
         <div className="field">
           <label htmlFor="vin">VIN</label>
           <input id="vin" className="input mono" required minLength={17} maxLength={17} value={vin}
-                 onChange={e => setVin(e.target.value)} placeholder="17 characters" />
+                 onChange={e => setVin(e.target.value.trim())} placeholder="17 characters" />
         </div>
         <div className="field">
           <label htmlFor="model">Model</label>
@@ -108,7 +109,7 @@ function ClaimVehicleForm({ onClaimed }: { onClaimed: () => void }) {
         <div className="field">
           <label htmlFor="claim-vin">VIN</label>
           <input id="claim-vin" className="input mono" required minLength={17} maxLength={17} value={vin}
-                 onChange={e => setVin(e.target.value)} placeholder="17 characters" />
+                 onChange={e => setVin(e.target.value.trim())} placeholder="17 characters" />
         </div>
         <div className="field">
           <label htmlFor="claim-code">Claim code</label>
@@ -151,7 +152,7 @@ export default function VehicleListPage() {
         {loading && !vehicles && <EmptyState>Loading vehicles…</EmptyState>}
         {vehicles?.length === 0 && (
           <EmptyState action={!showForm && <Button variant="secondary" icon={Plus} onClick={() => setShowForm(true)}>{canRegisterVehicles ? 'Register vehicle' : 'Claim vehicle'}</Button>}>
-            {canRegisterVehicles ? 'No vehicles yet. Register one to start sending remote commands.' : 'No vehicles yet. Claim yours with the VIN and claim code from your dealer.'}
+            {isAdmin ? 'No vehicles yet. Register one to start sending remote commands.' : canRegisterVehicles ? "Vehicles you register appear in their owner's list once claimed." : 'No vehicles yet. Claim yours with the VIN and claim code from your dealer.'}
           </EmptyState>
         )}
         {vehicles && vehicles.length > 0 && (
@@ -187,7 +188,7 @@ export default function VehicleListPage() {
                   </td>
                   <td className="mono">{v.currentSoftwareVersion ?? '—'}</td>
                   <td className="muted">{timeAgo(v.lastSeenAt)}</td>
-                  {isAdmin && <td className="muted">{v.ownerEmail}</td>}
+                  {isAdmin && <td className="muted">{v.ownerEmail ?? 'Unclaimed'}</td>}
                 </tr>
               ))}
             </tbody>
