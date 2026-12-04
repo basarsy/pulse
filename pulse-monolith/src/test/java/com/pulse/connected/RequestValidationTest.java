@@ -33,7 +33,7 @@ class RequestValidationTest {
         return Stream.of(
                 Arguments.of(new LoginRequest("a@example.com", "secret")),
                 Arguments.of(new RefreshTokenRequest("refresh-token")),
-                Arguments.of(new RegisterRequest("a@example.com", "secret", "Ada Lovelace")),
+                Arguments.of(new RegisterRequest("a@example.com", "secret12", "Ada Lovelace")),
                 Arguments.of(new AuthorizeUserRequest("family@example.com")),
                 Arguments.of(new CreateVehicleRequest(VIN, "Model X", 2024)),
                 Arguments.of(new CreateSoftwareVersionRequest("v2.1.0", null, "sha256:abc", "https://example.com/v.bin", false)));
@@ -44,8 +44,9 @@ class RequestValidationTest {
                 Arguments.of(new LoginRequest("not-an-email", "secret"), "email", "Invalid email format"),
                 Arguments.of(new LoginRequest("a@example.com", " "), "password", "Password is required"),
                 Arguments.of(new RefreshTokenRequest(""), "refreshToken", "Refresh token is required"),
-                Arguments.of(new RegisterRequest("a@example.com", "12345", "Ada"), "password", "Password must be at least 6 characters"),
-                Arguments.of(new RegisterRequest("a@example.com", "secret", null), "fullName", "Full name is required"),
+                Arguments.of(new RegisterRequest("a@example.com", "1234567", "Ada"), "password", "Password must be 8 to 72 characters"),
+                Arguments.of(new RegisterRequest("a@example.com", "x".repeat(73), "Ada"), "password", "Password must be 8 to 72 characters"),
+                Arguments.of(new RegisterRequest("a@example.com", "secret12", null), "fullName", "Full name is required"),
                 Arguments.of(new AuthorizeUserRequest("nope"), "userEmail", "Invalid email format"),
                 Arguments.of(new CreateVehicleRequest("SHORTVIN", "Model X", 2024), "vin", "VIN must be exactly 17 characters"),
                 Arguments.of(new CreateVehicleRequest(VIN, "Model X", 1800), "modelYear", "Invalid model year"),

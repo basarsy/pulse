@@ -39,6 +39,9 @@ class AuthServiceTest {
     @Mock
     private RefreshTokenService refreshTokens;
 
+    @Mock
+    private LoginThrottle loginThrottle;
+
     @InjectMocks
     private AuthService authService;
 
