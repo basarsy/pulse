@@ -11,6 +11,8 @@ export type UpdateStatus =
 
 export const COMMAND_TYPES: CommandType[] = ['LOCK', 'UNLOCK', 'REMOTE_START', 'FLASH_LIGHTS', 'LOCATE', 'CLIMATE_ON', 'CHECK_STATUS'];
 export const ADMIN_ROLES: Role[] = ['FLEET_ADMIN', 'SYSTEM_ADMIN'];
+/** Roles allowed to register vehicles (everyone else claims one with a code). */
+export const STAFF_ROLES: Role[] = ['DEALER_STAFF', 'FLEET_ADMIN', 'SYSTEM_ADMIN'];
 
 export interface User {
   id: string;
@@ -43,6 +45,12 @@ export interface Vehicle {
   lastLng: number | null;
   lastSeenAt: string | null;
   createdAt: string;
+}
+
+/** Response of registering a vehicle: the claim code is shown only in this response. */
+export interface RegisteredVehicle {
+  vehicle: Vehicle;
+  claimCode: string;
 }
 
 export interface Command {

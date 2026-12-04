@@ -63,7 +63,7 @@ function MyVehicles({ vehicles }: { vehicles: Vehicle[] }) {
 }
 
 export default function DashboardPage() {
-  const { isAdmin, user } = useAuth();
+  const { isAdmin, canRegisterVehicles, user } = useAuth();
   const { notifications } = useNotifications();
   const vehicles = useAsync(isAdmin ? vehicleApi.fleet : vehicleApi.mine, [isAdmin], { pollMs: 15000 });
   const campaigns = useAsync<Campaign[]>(() => (isAdmin ? otaApi.campaigns() : Promise.resolve([])), [isAdmin], { pollMs: 15000 });
@@ -136,7 +136,7 @@ export default function DashboardPage() {
           </Panel>
           <Panel title="Shortcuts">
             <div className={styles.actions}>
-              <ButtonLink to="/vehicles?register=1" icon={Plus}>Register a vehicle</ButtonLink>
+              <ButtonLink to="/vehicles?register=1" icon={Plus}>{canRegisterVehicles ? 'Register a vehicle' : 'Claim a vehicle'}</ButtonLink>
               {isAdmin && <ButtonLink to="/rollouts" icon={CloudUpload}>Plan a rollout</ButtonLink>}
             </div>
           </Panel>

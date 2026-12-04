@@ -1,7 +1,7 @@
 import { randomUUID } from '../utils/uuid';
 import { http } from './client';
 import type {
-  AuthResponse, Campaign, Command, CommandType, SoftwareVersion, TelemetrySnapshot, User, Vehicle, VehicleUpdate,
+  AuthResponse, Campaign, Command, CommandType, RegisteredVehicle, SoftwareVersion, TelemetrySnapshot, User, Vehicle, VehicleUpdate,
 } from './types';
 
 export const authApi = {
@@ -16,7 +16,9 @@ export const vehicleApi = {
   fleet: () => http.get<Vehicle[]>('/fleet/vehicles'),
   get: (id: string) => http.get<Vehicle>(`/vehicles/${id}`),
   register: (vin: string, model: string, modelYear: number) =>
-    http.post<Vehicle>('/vehicles', { vin, model, modelYear }),
+    http.post<RegisteredVehicle>('/vehicles', { vin, model, modelYear }),
+  claim: (vin: string, claimCode: string) =>
+    http.post<Vehicle>('/vehicles/claim', { vin: vin.trim().toUpperCase(), claimCode }),
   commands: (id: string) => http.get<Command[]>(`/vehicles/${id}/commands`),
   issueCommand: (id: string, type: CommandType) =>
     http.post<Command>(`/vehicles/${id}/commands`, { type, idempotencyKey: randomUUID() }),
