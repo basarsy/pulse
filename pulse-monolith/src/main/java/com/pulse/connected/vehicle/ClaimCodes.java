@@ -8,7 +8,7 @@ import java.util.HexFormat;
 import java.util.Locale;
 
 /** Generation, normalisation and hashing of vehicle claim codes. The raw code is never stored. */
-final class ClaimCodes {
+public final class ClaimCodes {
 
     /** Crockford base32: no I, L, O or U, so a code read aloud or copied by hand is hard to get wrong. */
     private static final String ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -28,6 +28,11 @@ final class ClaimCodes {
             code.append(ALPHABET.charAt(RANDOM.nextInt(ALPHABET.length())));
         }
         return code.toString();
+    }
+
+    /** For seeding fixed, published demo codes: the stored hash of a code as typed in any form. */
+    public static String hashOf(String code) {
+        return hash(normalise(code));
     }
 
     /** Uppercases and removes dashes and whitespace, so typing habits do not matter. */

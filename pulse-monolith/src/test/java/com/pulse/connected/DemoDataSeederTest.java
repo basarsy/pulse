@@ -14,6 +14,8 @@ import com.pulse.connected.ota.VehicleUpdateStatusRepository;
 import com.pulse.connected.ota.dto.CampaignResponse;
 import com.pulse.connected.vehicle.Vehicle;
 import com.pulse.connected.vehicle.VehicleRepository;
+import com.pulse.connected.vehicle.VehicleService;
+import com.pulse.connected.vehicle.dto.ClaimVehicleRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -24,6 +26,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -46,6 +49,7 @@ class DemoDataSeederTest extends AbstractIntegrationTest {
     @Autowired private RolloutCampaignService rolloutService;
     @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private VehicleService vehicleService;
 
     @Test
     void isOffByDefault() {
@@ -91,7 +95,7 @@ class DemoDataSeederTest extends AbstractIntegrationTest {
             assertThat(passwordEncoder.matches("demo-owner", owner.getPasswordHash())).isTrue();
 
             List<Vehicle> demoFleet = vehicles.findAll().stream()
-                    .filter(v -> v.getModel().startsWith("Pulse "))
+                    .filter(v -> v.getModel().startsWith("Pulse ") && v.getOwner() != null)
                     .toList();
             assertThat(demoFleet).allSatisfy(v -> assertThat(v.getVin()).hasSize(17).startsWith("PLS"));
             assertThat(demoFleet.stream().collect(Collectors.groupingBy(Vehicle::getModel, Collectors.counting())))
@@ -101,6 +105,20 @@ class DemoDataSeederTest extends AbstractIntegrationTest {
                     .allSatisfy(v -> assertThat(v.getModel()).isEqualTo("Pulse Vela"));
             assertThat(demoFleet).allSatisfy(v -> assertThat(v.getCurrentSoftwareVersion())
                     .isEqualTo(v.getModel().equals("Pulse Vela") ? "v1.1.0" : "v1.0.0"));
+
+            // Two vehicles wait, unowned, for the owner to claim them with the published codes.
+            List<Vehicle> unclaimed = vehicles.findAll().stream()
+                    .filter(v -> v.getVin().startsWith("PLS") && v.getVin().contains("DEMO") && v.getOwner() == null)
+                    .sorted(Comparator.comparing(Vehicle::getVin))
+                    .toList();
+            assertThat(unclaimed).hasSize(2);
+            assertThat(unclaimed).extracting(Vehicle::getVin).doesNotHaveDuplicates().allSatisfy(vin -> assertThat(vin).hasSize(17));
+            String[] codes = {"7K2Q-M9XD", "4RHN-8V3T"};
+            for (int i = 0; i < 2; i++) {
+                assertThat(vehicleService.claimVehicle(new ClaimVehicleRequest(unclaimed.get(i).getVin(), codes[i]), owner).id())
+                        .isEqualTo(unclaimed.get(i).getId());
+                assertThat(vehicles.findById(unclaimed.get(i).getId()).orElseThrow().getOwner().getId()).isEqualTo(owner.getId());
+            }
 
             assertThat(versions.findByVersionLabel("v1.0.0")).isPresent();
             assertThat(versions.findByVersionLabel("v1.2.0")).isPresent();
@@ -139,7 +157,7 @@ class DemoDataSeederTest extends AbstractIntegrationTest {
             // A restart finds the demo admin and changes nothing.
             assertThat(seeder.seed()).isFalse();
             assertThat(users.count()).isEqualTo(usersBefore + 2);
-            assertThat(vehicles.count()).isEqualTo(vehiclesBefore + 30);
+            assertThat(vehicles.count()).isEqualTo(vehiclesBefore + 32);
         });
 
         assertThat(users.findByEmail("admin@pulse.demo")).isEmpty();
