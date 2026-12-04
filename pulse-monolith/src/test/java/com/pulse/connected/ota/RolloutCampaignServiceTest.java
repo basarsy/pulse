@@ -1,6 +1,7 @@
 package com.pulse.connected.ota;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.pulse.connected.common.exception.ConflictException;
 import com.pulse.connected.auth.Role;
 import com.pulse.connected.auth.User;
 import com.pulse.connected.common.exception.ResourceNotFoundException;
@@ -440,7 +441,7 @@ class RolloutCampaignServiceTest {
         when(campaignRepository.findByIdForUpdate(campaign.getId())).thenReturn(Optional.of(campaign));
 
         assertThatThrownBy(() -> campaignService.abortCampaign(campaign.getId(), admin))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(ConflictException.class);
         verify(campaignRepository, never()).save(any());
     }
 

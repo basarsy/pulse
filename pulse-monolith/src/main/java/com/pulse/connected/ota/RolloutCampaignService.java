@@ -5,6 +5,7 @@ import com.pulse.connected.domain.CampaignStatus;
 import com.pulse.connected.domain.RolloutStageStatus;
 
 import com.pulse.connected.auth.User;
+import com.pulse.connected.common.exception.ConflictException;
 import com.pulse.connected.common.exception.ResourceNotFoundException;
 import com.pulse.connected.messaging.dto.OtaInstructionEvent;
 import com.pulse.connected.messaging.dto.OtaUpdateProgressEvent;
@@ -112,7 +113,7 @@ public class RolloutCampaignService {
                 .orElseThrow(() -> new ResourceNotFoundException("Rollout campaign not found with ID: " + campaignId));
 
         if (campaign.getStatus() != CampaignStatus.DRAFT && campaign.getStatus() != CampaignStatus.PAUSED) {
-            throw new IllegalStateException("Cannot start campaign in status: " + campaign.getStatus());
+            throw new ConflictException("Cannot start campaign in status: " + campaign.getStatus());
         }
 
         campaign.setStatus(CampaignStatus.IN_PROGRESS);
@@ -131,7 +132,7 @@ public class RolloutCampaignService {
                 .orElseThrow(() -> new ResourceNotFoundException("Rollout campaign not found with ID: " + campaignId));
 
         if (campaign.getStatus() != CampaignStatus.IN_PROGRESS) {
-            throw new IllegalStateException("Cannot pause campaign in status: " + campaign.getStatus());
+            throw new ConflictException("Cannot pause campaign in status: " + campaign.getStatus());
         }
 
         campaign.setStatus(CampaignStatus.PAUSED);
@@ -154,7 +155,7 @@ public class RolloutCampaignService {
                 .orElseThrow(() -> new ResourceNotFoundException("Rollout campaign not found with ID: " + campaignId));
 
         if (campaign.getStatus() == CampaignStatus.COMPLETED || campaign.getStatus() == CampaignStatus.ABORTED) {
-            throw new IllegalStateException("Cannot abort campaign in status: " + campaign.getStatus());
+            throw new ConflictException("Cannot abort campaign in status: " + campaign.getStatus());
         }
 
         campaign.setStatus(CampaignStatus.ABORTED);

@@ -5,6 +5,7 @@ import com.pulse.connected.domain.CommandStatus;
 import com.pulse.connected.auth.User;
 import com.pulse.connected.command.dto.CommandResponse;
 import com.pulse.connected.command.dto.IssueCommandRequest;
+import com.pulse.connected.common.exception.ConflictException;
 import com.pulse.connected.common.exception.DuplicateResourceException;
 import com.pulse.connected.common.exception.RateLimitExceededException;
 import com.pulse.connected.common.exception.ResourceNotFoundException;
@@ -226,7 +227,7 @@ public class CommandService {
         RemoteCommand command = findCommandForVehicle(vehicleId, commandId);
 
         if (command.getStatus() != CommandStatus.PENDING && command.getStatus() != CommandStatus.SENT) {
-            throw new IllegalStateException("Cannot cancel command in status: " + command.getStatus());
+            throw new ConflictException("Cannot cancel command in status: " + command.getStatus());
         }
 
         command.setStatus(CommandStatus.CANCELLED);

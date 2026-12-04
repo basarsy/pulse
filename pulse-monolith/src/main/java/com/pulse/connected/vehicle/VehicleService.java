@@ -5,6 +5,7 @@ import com.pulse.connected.domain.ConnectivityState;
 import com.pulse.connected.auth.AuthService;
 import com.pulse.connected.auth.User;
 import com.pulse.connected.auth.UserRepository;
+import com.pulse.connected.common.exception.BadRequestException;
 import com.pulse.connected.common.exception.DuplicateResourceException;
 import com.pulse.connected.common.exception.ResourceNotFoundException;
 import com.pulse.connected.vehicle.dto.AuthorizeUserRequest;
@@ -87,7 +88,7 @@ public class VehicleService {
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with email: " + request.userEmail()));
 
         if (vehicle.getOwner() != null && vehicle.getOwner().getId().equals(familyUser.getId())) {
-            throw new IllegalArgumentException("User is already the owner of this vehicle");
+            throw new BadRequestException("User is already the owner of this vehicle");
         }
 
         vehicle.getAuthorizedUsers().add(familyUser);
