@@ -32,7 +32,7 @@ final class ClaimCodes {
 
     /** Uppercases and removes dashes and whitespace, so typing habits do not matter. */
     static String normalise(String code) {
-        return code.toUpperCase(Locale.ROOT).replaceAll("[-\s]", "");
+        return code.toUpperCase(Locale.ROOT).replaceAll("[-\\s\\u00A0]", "");
     }
 
     /** SHA-256, lowercase hex, of an already normalised code. */

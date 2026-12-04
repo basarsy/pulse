@@ -20,6 +20,12 @@ class ClaimCodesTest {
     }
 
     @Test
+    void normaliseDropsTabsNewlinesAndNonBreakingSpaces() {
+        assertThat(ClaimCodes.normalise("\t7k2q-\nm9xd")).isEqualTo("7K2QM9XD");
+        assertThat(ClaimCodes.normalise("7K2Q M9XD\r\n")).isEqualTo("7K2QM9XD");
+    }
+
+    @Test
     void hashIsLowercaseSha256HexAndDeterministic() {
         String hash = ClaimCodes.hash("7K2QM9XD");
         assertThat(hash).matches("^[0-9a-f]{64}$");
