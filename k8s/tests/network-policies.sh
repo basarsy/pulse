@@ -14,14 +14,19 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 # A throwaway pod with the given labels that runs redis-cli once against the redis Service in the
 # pulse namespace. A blocked connection is dropped silently, so redis-cli hangs until `timeout`.
 # The pod always prints something (a reply or CONNECTION_FAILED), so empty output means kubectl lost
-# the attach to the pod, not that Redis said nothing: that is retried. A real reply never is.
+# the attach to the pod, not that Redis said nothing: only that is retried. A real reply never is,
+# so a blocked check can't turn a hole in the policies into a pass. If every try comes back empty,
+# kubectl's own error is shown, so a real failure (image pull, API down) is not hidden.
 redis_cli() {
   local ns=$1 name=$2 labels=$3; shift 3
-  local out="" try
+  local out="" err="" try
   for try in 1 2 3; do
+    err=$(mktemp)
     out=$(kubectl -n "$ns" run "$name-$try" --rm -i --quiet --restart=Never --image="$IMAGE" --labels="$labels" \
-      --command -- sh -c "timeout 5 redis-cli -h redis.$NS.svc.cluster.local --no-auth-warning $* 2>&1 || echo CONNECTION_FAILED" || true)
-    [[ -n $out ]] && break
+      --command -- sh -c "timeout 5 redis-cli -h redis.$NS.svc.cluster.local --no-auth-warning $* 2>&1 || echo CONNECTION_FAILED" 2>"$err" || true)
+    [[ -n $out ]] && { rm -f "$err"; break; }
+    echo "(no reply from $name-$try: kubectl said: $(tr '\n' ' ' <"$err"))" >&2
+    rm -f "$err"
   done
   echo "$out"
 }
@@ -36,7 +41,7 @@ kubectl -n "$NS" rollout status deployment/redis --timeout=120s
 echo "--- the app, with the password"
 # Redis is ready (its probe answered PING), but a new endpoint and a new pod's policy rules can take
 # a few seconds to reach the node's network rules. So this check, which must succeed, is retried.
-# The checks that must fail are never retried: a retry can't hide a hole in the policies.
+# The checks that must fail are never retried on a reply: a retry can't hide a hole in the policies.
 for attempt in 1 2 3 4 5; do
   out=$(redis_cli "$NS" "as-app-$attempt" "app=pulse,component=pulse-app" -a "$PASSWORD" ping)
   echo "$out"
