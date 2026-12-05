@@ -54,7 +54,7 @@ class KafkaErrorHandlingTest extends AbstractIntegrationTest {
         double deadLetteredBefore = deadLettered(topic);
         kafkaTemplate.send(topic, key, poison).get();
 
-        Map<String, Object> props = KafkaTestUtils.consumerProps("dlt-test-" + key, "false", broker);
+        Map<String, Object> props = KafkaTestUtils.consumerProps(broker, "dlt-test-" + key, false);
         props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
         try (Consumer<String, String> consumer = new DefaultKafkaConsumerFactory<>(
                 props, new StringDeserializer(), new StringDeserializer()).createConsumer()) {

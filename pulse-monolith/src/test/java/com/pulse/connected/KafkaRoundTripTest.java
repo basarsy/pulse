@@ -1,6 +1,6 @@
 package com.pulse.connected;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.pulse.connected.auth.Role;
 import com.pulse.connected.auth.User;
 import com.pulse.connected.auth.UserRepository;
@@ -100,7 +100,7 @@ class KafkaRoundTripTest extends AbstractIntegrationTest {
                 .isGreaterThanOrEqualTo(2);
 
         JsonNode campaigns = getJson(token, "/api/v1/rollouts");
-        assertThat(campaigns.findValuesAsText("id")).contains(campaignId);
+        assertThat(campaigns.findValuesAsString("id")).contains(campaignId);
     }
 
     /** Every outbox publication (command / OTA instruction) must eventually be sent to Kafka. */

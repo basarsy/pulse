@@ -1,6 +1,6 @@
 package com.pulse.connected;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.pulse.connected.auth.dto.AuthResponse;
 import com.pulse.connected.auth.dto.LoginRequest;
 import com.pulse.connected.auth.dto.RefreshTokenRequest;

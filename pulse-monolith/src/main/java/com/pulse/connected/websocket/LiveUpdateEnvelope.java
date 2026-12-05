@@ -1,6 +1,6 @@
 package com.pulse.connected.websocket;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 /**
  * A live update on its way to the other instances: which instance produced it (so that instance
