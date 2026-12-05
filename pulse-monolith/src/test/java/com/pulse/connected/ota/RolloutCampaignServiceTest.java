@@ -28,6 +28,7 @@ import org.mockito.stubbing.Answer;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.*;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -432,6 +433,56 @@ class RolloutCampaignServiceTest {
         assertThat(campaign.getStatus()).isEqualTo(CampaignStatus.PAUSED);
         verify(campaignRepository).save(campaign);
         verify(otaWebSocketService).notifyCampaignProgress(eq(campaign.getId()), any());
+    }
+
+    /**
+     * Resuming accepts the failures that caused the pause. The rate still counts them, so the next
+     * event of any kind used to pause the campaign again and the operator could never resume it.
+     */
+    @Test
+    void resumedAfterAutoPause_OtherProgressDoesNotPauseItAgain() {
+        AtomicReference<List<StageStatusCount>> counts = resumeAutoPausedStage();
+        VehicleUpdateStatus downloading = update(vehicle2, 0, UpdateStatus.DOWNLOADING);
+        stubLockedLookup(downloading);
+        when(vehicleUpdateStatusRepository.saveAndFlush(any())).thenAnswer(saved());
+        counts.set(List.of(
+                new StageStatusCount(0, UpdateStatus.FAILED, 1),
+                new StageStatusCount(0, UpdateStatus.INSTALLING, 1)));
+
+        campaignService.handleVehicleUpdateProgress(progress(downloading, UpdateStatus.INSTALLING));
+
+        assertThat(campaign.getStatus()).isEqualTo(CampaignStatus.IN_PROGRESS);
+    }
+
+    @Test
+    void resumedAfterAutoPause_ANewFailurePausesItAgain() {
+        AtomicReference<List<StageStatusCount>> counts = resumeAutoPausedStage();
+        VehicleUpdateStatus installing = update(vehicle2, 0, UpdateStatus.INSTALLING);
+        stubLockedLookup(installing);
+        when(vehicleUpdateStatusRepository.saveAndFlush(any())).thenAnswer(saved());
+        counts.set(List.of(new StageStatusCount(0, UpdateStatus.FAILED, 2)));
+
+        campaignService.handleVehicleUpdateProgress(progress(installing, UpdateStatus.FAILED));
+
+        assertThat(campaign.getStatus()).isEqualTo(CampaignStatus.PAUSED);
+    }
+
+    /** Stage 1 auto-paused at 1 of 2 failed (50% vs 10%); the operator resumes it. Returns the stage counts to change. */
+    private AtomicReference<List<StageStatusCount>> resumeAutoPausedStage() {
+        campaign.setStatus(CampaignStatus.PAUSED);
+        AtomicReference<List<StageStatusCount>> counts = new AtomicReference<>(List.of(
+                new StageStatusCount(0, UpdateStatus.FAILED, 1),
+                new StageStatusCount(0, UpdateStatus.DOWNLOADING, 1)));
+        when(vehicleUpdateStatusRepository.countByStageAndStatus(campaign.getId())).thenAnswer(invocation -> counts.get());
+        when(campaignRepository.findByIdForUpdate(campaign.getId())).thenReturn(Optional.of(campaign));
+        when(campaignRepository.save(any(RolloutCampaign.class))).thenReturn(campaign);
+        stubFleet(2, 0, vehicle1); // both vehicles were targeted before the pause: nothing new to instruct
+        when(softwareVersionService.mapToResponse(version)).thenReturn(ANY_VERSION_RESPONSE);
+
+        campaignService.resumeCampaign(campaign.getId(), admin);
+
+        assertThat(campaign.getStatus()).isEqualTo(CampaignStatus.IN_PROGRESS);
+        return counts;
     }
 
     @Test
