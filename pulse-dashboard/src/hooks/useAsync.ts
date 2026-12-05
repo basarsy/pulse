@@ -19,7 +19,15 @@ interface AsyncOptions<T> {
   merge?: (shown: T | undefined, loaded: T) => T;
 }
 
-/** Loads data on mount and whenever {@code deps} change. */
+function sameDeps(a: unknown[], b: unknown[]): boolean {
+  return a.length === b.length && a.every((value, i) => Object.is(value, b[i]));
+}
+
+/**
+ * Loads data on mount and whenever {@code deps} change. A load started for earlier deps is ignored
+ * when it resolves (e.g. vehicle A's slow load after navigating to vehicle B), and the earlier
+ * deps' data is not shown while the new load runs.
+ */
 export function useAsync<T>(load: () => Promise<T>, deps: unknown[], options: AsyncOptions<T> = {}): AsyncState<T> {
   const { pollMs } = options;
   const [data, setData] = useState<T>();
@@ -29,26 +37,50 @@ export function useAsync<T>(load: () => Promise<T>, deps: unknown[], options: As
   loader.current = load;
   const merger = useRef(options.merge);
   merger.current = options.merge;
+  // Bumped whenever deps change (and on unmount); a load only applies if it is still current.
+  const generation = useRef(0);
+
+  // New deps: drop the old data during render, so it is never painted under the new deps.
+  const [shownDeps, setShownDeps] = useState(deps);
+  if (!sameDeps(shownDeps, deps)) {
+    setShownDeps(deps);
+    setData(undefined);
+    setError(null);
+    setLoading(true);
+  }
 
   const reload = useCallback(() => {
+    const started = generation.current;
+    const current = () => started === generation.current;
     loader.current()
       .then(result => {
+        if (!current()) {
+          return;
+        }
         const merge = merger.current;
         setData(shown => (merge ? merge(shown, result) : result));
         setError(null);
       })
-      .catch((e: Error) => setError(e.message))
-      .finally(() => setLoading(false));
+      .catch((e: Error) => {
+        if (current()) {
+          setError(e.message);
+        }
+      })
+      .finally(() => {
+        if (current()) {
+          setLoading(false);
+        }
+      });
   }, []);
 
   useEffect(() => {
     setLoading(true);
     reload();
-    if (!pollMs) {
-      return;
-    }
-    const timer = window.setInterval(reload, pollMs);
-    return () => window.clearInterval(timer);
+    const timer = pollMs ? window.setInterval(reload, pollMs) : undefined;
+    return () => {
+      generation.current += 1;
+      window.clearInterval(timer);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, pollMs]);
 
