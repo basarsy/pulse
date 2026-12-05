@@ -1,19 +1,34 @@
 import React, { useState, useCallback } from 'react';
 import Toast, { ToastStack } from '../components/Toast';
+import { randomUUID } from '../utils/uuid';
+import { useAuth } from './auth';
 import { NotificationContext, type Notification } from './notifications';
+
+/** Admins are notified of every command in the fleet: keep a bounded history, newest first. */
+const MAX_NOTIFICATIONS = 50;
 
 export const NotificationProvider: React.FC<{children: React.ReactNode}> = ({ children }) => {
   const [notifications, setNotifications] = useState<Notification[]>([]);
 
+  // Notifications belong to the user who received them: the next user to sign in on this tab
+  // must not see them. Reset during render when the user changes (React's pattern for state that
+  // depends on a changed value), so the old list is never shown to the new user.
+  const userId = useAuth().user?.id;
+  const [owner, setOwner] = useState(userId);
+  if (owner !== userId) {
+    setOwner(userId);
+    setNotifications([]);
+  }
+
   const addNotification = useCallback((message: string, type: Notification['type'] = 'info') => {
     const newNotif: Notification = {
-      id: Math.random().toString(36).substr(2, 9),
+      id: randomUUID(),
       message,
       type,
       timestamp: new Date(),
       read: false
     };
-    setNotifications(prev => [newNotif, ...prev]);
+    setNotifications(prev => [newNotif, ...prev].slice(0, MAX_NOTIFICATIONS));
   }, []);
 
   const markAsRead = (id: string) => {
