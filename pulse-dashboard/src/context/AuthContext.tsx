@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { logoutSession } from '../api/client';
 import { authApi } from '../api/endpoints';
-import { SESSION_EXPIRED_EVENT, tokens } from '../api/tokens';
+import { crossTabSessionChange, SESSION_EXPIRED_EVENT, tokens } from '../api/tokens';
 import { ADMIN_ROLES, STAFF_ROLES, type AuthResponse, type User } from '../api/types';
 import { AuthContext } from './auth';
 
@@ -37,6 +37,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const onExpired = () => setUser(null);
     window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
+  }, []);
+
+  // Tabs share one session. Without this, a tab kept showing (and streaming) the old user's data
+  // after another tab signed out, or sent another user's token while still showing the old user.
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      const change = crossTabSessionChange(event);
+      if (change === 'signed-out') {
+        setUser(null);
+      } else if (change === 'signed-in') {
+        authApi.me().then(setUser).catch(() => setUser(null));
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, []);
 
   const login = useCallback(async (email: string, password: string) => {
