@@ -34,6 +34,10 @@ spec:
                 secretKeyRef:
                   name: app-secrets
                   key: POSTGRES_PASSWORD
+            # A subdirectory of the volume: a fresh volume's root often holds lost+found, and initdb
+            # refuses to initialise a directory that isn't empty.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
             - name: POSTGRES_DB
               valueFrom:
                 configMapKeyRef:
