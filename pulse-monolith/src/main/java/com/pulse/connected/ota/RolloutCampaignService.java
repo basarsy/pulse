@@ -248,7 +248,10 @@ public class RolloutCampaignService {
                     updateStatus.getTargetVersion().getVersionLabel());
         } else if (status == UpdateStatus.FAILED || status == UpdateStatus.ROLLED_BACK || status == UpdateStatus.TIMED_OUT) {
             updateStatus.setCompletedAt(now);
-            updateStatus.setErrorMessage(errorMessage != null ? errorMessage : "Installation failed");
+            // Vehicles may report long logs; one that didn't fit the column would fail the save, so
+            // the failure would be lost and the update later time out instead.
+            updateStatus.setErrorMessage(errorMessage == null ? "Installation failed"
+                    : errorMessage.substring(0, Math.min(errorMessage.length(), VehicleUpdateStatus.ERROR_MESSAGE_MAX_LENGTH)));
         }
         if (updateStatus.isFinished()) {
             meterRegistry.counter("pulse.ota.updates.finished", "result", status.name()).increment();

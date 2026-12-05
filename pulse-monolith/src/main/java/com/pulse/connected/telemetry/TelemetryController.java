@@ -3,6 +3,8 @@ package com.pulse.connected.telemetry;
 import com.pulse.connected.messaging.dto.VehicleTelemetryEvent;
 import com.pulse.connected.telemetry.dto.IngestTelemetryRequest;
 import com.pulse.connected.telemetry.dto.TelemetrySnapshotResponse;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -28,9 +30,14 @@ public class TelemetryController {
         this.telemetryService = telemetryService;
     }
 
+    /**
+     * Operator tool only: vehicles report over Kafka. Owners and family members must not be able to
+     * overwrite a car's readings, or keep a silent car looking online (this marks it as seen).
+     */
     @PostMapping
-    @PreAuthorize("@vehicleSecurityService.hasAccess(#id, principal)")
-    public ResponseEntity<Void> ingestTelemetry(@PathVariable("id") UUID id, @RequestBody IngestTelemetryRequest request) {
+    @PreAuthorize("hasRole('SYSTEM_ADMIN')")
+    public ResponseEntity<Void> ingestTelemetry(@PathVariable("id") UUID id,
+                                                @Valid @RequestBody IngestTelemetryRequest request) {
         VehicleTelemetryEvent event = new VehicleTelemetryEvent(
                 id,
                 request.batteryOrFuelLevel(),
@@ -56,7 +63,7 @@ public class TelemetryController {
     public ResponseEntity<List<TelemetrySnapshotResponse>> getSnapshotHistory(
             @PathVariable("id") UUID id,
             @RequestParam(defaultValue = "0") @Min(0) int page,
-            @RequestParam(defaultValue = "20") @Min(1) int size) {
+            @RequestParam(defaultValue = "20") @Min(1) @Max(200) int size) {
         
         List<TelemetrySnapshotResponse> history = telemetryService.getSnapshotHistory(id, page, size);
         return ResponseEntity.ok(history);

@@ -29,6 +29,13 @@ class TelemetryControllerValidationTest {
     }
 
     @Test
+    void pageSizeAboveLimit_Is400() throws Exception {
+        mvc.perform(get("/api/v1/vehicles/{id}/telemetry/history", UUID.randomUUID()).param("size", "201"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(service);
+    }
+
+    @Test
     void negativePage_Is400() throws Exception {
         mvc.perform(get("/api/v1/vehicles/{id}/telemetry/history", UUID.randomUUID()).param("page", "-1"))
                 .andExpect(status().isBadRequest());

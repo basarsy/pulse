@@ -302,7 +302,7 @@ All endpoints are versioned under `/api/v1`.
 ### 7.5 Telemetry (optional)
 | Method | Endpoint | Description | Roles |
 |---|---|---|---|
-| POST | `/api/v1/vehicles/{id}/telemetry` | Simulator pushes telemetry | Internal/simulator |
+| POST | `/api/v1/vehicles/{id}/telemetry` | Operator pushes a reading (vehicles use Kafka) | System admin |
 | GET | `/api/v1/vehicles/{id}/telemetry/latest` | Latest snapshot | Owner |
 
 ### 7.6 WebSocket / Real-Time Channels

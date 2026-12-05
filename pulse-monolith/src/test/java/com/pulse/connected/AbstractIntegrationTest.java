@@ -121,12 +121,17 @@ public abstract class AbstractIntegrationTest {
 
     /** Access token of a fresh DEALER_STAFF user (public registration only creates owners). */
     protected String staffToken() throws Exception {
-        String email = uniqueEmail("staff");
+        return tokenFor(Role.DEALER_STAFF);
+    }
+
+    /** Access token of a fresh user holding only {@code role}. */
+    protected String tokenFor(Role role) throws Exception {
+        String email = uniqueEmail(role.name().toLowerCase());
         userRepository.save(User.builder()
                 .email(email)
                 .passwordHash(passwordEncoder.encode("secret123"))
-                .fullName("Dealer Staff")
-                .roles(Set.of(Role.DEALER_STAFF))
+                .fullName("Test " + role)
+                .roles(Set.of(role))
                 .build());
         return login(email).get("accessToken").asText();
     }
