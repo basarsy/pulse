@@ -140,6 +140,16 @@ class AuthServiceTest {
         }
     }
 
+    /** An unknown email still pays for a bcrypt check, so response time doesn't reveal which accounts exist. */
+    @Test
+    void login_UnknownEmail_StillChecksAPassword() {
+        LoginRequest request = new LoginRequest("nobody@example.com", "some_password");
+        when(userRepository.findByEmail("nobody@example.com")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> authService.login(request)).isInstanceOf(BadCredentialsException.class);
+        verify(passwordEncoder).matches(eq("some_password"), any());
+    }
+
     @Test
     void login_InvalidPassword_ThrowsException() {
         LoginRequest request = new LoginRequest("basar@example.com", "wrong_password");

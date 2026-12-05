@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 
 import com.pulse.connected.common.AuditLogService;
 
@@ -26,6 +27,7 @@ public class AuthService {
     private final AuditLogService auditLogService;
     private final RefreshTokenService refreshTokens;
     private final FailureThrottle loginThrottle;
+    private volatile String dummyPasswordHash;
 
     public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, JwtService jwtService,
                        AuditLogService auditLogService, RefreshTokenService refreshTokens,
@@ -63,16 +65,18 @@ public class AuthService {
 
     public AuthResponse login(LoginRequest request) {
         String email = normaliseEmail(request.email());
-        // Checked before the password, so a locked account can't be probed with more guesses.
-        loginThrottle.lockedFor(email).ifPresent(retryAfter -> {
+        // Counted before the password, so a locked account can't be probed with more guesses, and a
+        // burst of parallel guesses can't all get in while bcrypt runs.
+        loginThrottle.attempt(email).ifPresent(retryAfter -> {
             throw new ThrottledException("Too many failed sign-in attempts. Try again later.", retryAfter);
         });
 
-        User user = userRepository.findByEmail(email)
-                .filter(candidate -> passwordEncoder.matches(request.password(), candidate.getPasswordHash()))
-                .orElse(null);
-        if (user == null) {
-            loginThrottle.recordFailure(email);
+        User user = userRepository.findByEmail(email).orElse(null);
+        // An unknown email is checked against a dummy hash, so it takes as long as a wrong password
+        // and the response time doesn't reveal which accounts exist.
+        boolean matches = passwordEncoder.matches(request.password(),
+                user != null ? user.getPasswordHash() : dummyPasswordHash());
+        if (user == null || !matches) {
             throw new BadCredentialsException("Invalid email or password");
         }
         loginThrottle.reset(email);
@@ -80,6 +84,16 @@ public class AuthService {
         auditLogService.log(user.getId(), "USER_LOGIN", "User", user.getId().toString(), null);
 
         return issueTokens(user, refreshTokens.issue(user));
+    }
+
+    /** A hash made by the configured encoder, so checking against it costs the same as a real one. */
+    private String dummyPasswordHash() {
+        String hash = dummyPasswordHash;
+        if (hash == null) {
+            hash = passwordEncoder.encode(UUID.randomUUID().toString());
+            dummyPasswordHash = hash;
+        }
+        return hash;
     }
 
     // Deliberately not @Transactional: rotate runs in its own transaction, so a reuse-triggered revocation commits.
