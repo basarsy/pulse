@@ -18,9 +18,20 @@ spec:
         app: pulse
         component: kafka
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000 # appuser in apache/kafka
+        runAsGroup: 1000
+        fsGroup: 1000 # the volume is group-writable for the log dir
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: kafka
           image: apache/kafka:3.7.0
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           ports:
             - containerPort: 9092
           env:

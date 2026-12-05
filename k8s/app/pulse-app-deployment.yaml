@@ -23,9 +23,20 @@ spec:
         app: pulse
         component: pulse-app
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: pulse-app
           image: pulse-app:0.0.1-SNAPSHOT
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true # Tomcat and the JVM write only to /tmp (an emptyDir)
+            capabilities:
+              drop: ["ALL"]
           ports:
             - containerPort: 8080
           envFrom:
@@ -55,3 +66,9 @@ spec:
               cpu: "250m"
             limits:
               memory: "1Gi"
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

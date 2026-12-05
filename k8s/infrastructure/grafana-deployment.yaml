@@ -17,9 +17,18 @@ spec:
         app: pulse
         component: grafana
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 472 # grafana in the image
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: grafana
           image: grafana/grafana:11.1.0 # same as docker-compose.yml
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           ports:
             - containerPort: 3000
           # From app-secrets (config/secrets.env), not a well-known admin/admin: anyone who can
