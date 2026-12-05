@@ -13,10 +13,17 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 
 # A throwaway pod with the given labels that runs redis-cli once against the redis Service in the
 # pulse namespace. A blocked connection is dropped silently, so redis-cli hangs until `timeout`.
+# The pod always prints something (a reply or CONNECTION_FAILED), so empty output means kubectl lost
+# the attach to the pod, not that Redis said nothing: that is retried. A real reply never is.
 redis_cli() {
   local ns=$1 name=$2 labels=$3; shift 3
-  kubectl -n "$ns" run "$name" --rm -i --quiet --restart=Never --image="$IMAGE" --labels="$labels" \
-    --command -- sh -c "timeout 5 redis-cli -h redis.$NS.svc.cluster.local --no-auth-warning $* 2>&1 || echo CONNECTION_FAILED"
+  local out="" try
+  for try in 1 2 3; do
+    out=$(kubectl -n "$ns" run "$name-$try" --rm -i --quiet --restart=Never --image="$IMAGE" --labels="$labels" \
+      --command -- sh -c "timeout 5 redis-cli -h redis.$NS.svc.cluster.local --no-auth-warning $* 2>&1 || echo CONNECTION_FAILED" || true)
+    [[ -n $out ]] && break
+  done
+  echo "$out"
 }
 
 kubectl apply -f k8s/namespace.yaml
