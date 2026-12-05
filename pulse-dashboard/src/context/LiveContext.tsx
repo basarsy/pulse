@@ -23,14 +23,16 @@ interface Registration {
  * the client reconnects with the new token.
  */
 export const LiveProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { isAuthenticated } = useAuth();
+  // Keyed on the user, not just "signed in": the server authorises subscriptions by the token sent
+  // on CONNECT, so a connection opened as one user must close when another signs in (e.g. in another tab).
+  const userId = useAuth().user?.id;
   const [connected, setConnected] = useState(false);
   const clientRef = useRef<Client | null>(null);
   const registrations = useRef(new Map<number, Registration>());
   const nextId = useRef(0);
 
   useEffect(() => {
-    if (!isAuthenticated) {
+    if (!userId) {
       return;
     }
 
@@ -74,7 +76,7 @@ export const LiveProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setConnected(false);
       void client.deactivate();
     };
-  }, [isAuthenticated]);
+  }, [userId]);
 
   const subscribe = useCallback((destination: string, listener: Listener) => {
     const id = nextId.current++;
