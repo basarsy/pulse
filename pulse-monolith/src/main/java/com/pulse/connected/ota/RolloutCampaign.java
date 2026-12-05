@@ -37,6 +37,13 @@ public class RolloutCampaign {
     private Double failureThresholdPercent = 10.0;
 
     /**
+     * Failures of the current stage the operator accepted by resuming the campaign: it is only
+     * auto-paused again after a failure beyond these. 0 when a stage starts.
+     */
+    @Column(name = "accepted_failures", nullable = false)
+    private long acceptedFailures;
+
+    /**
      * Optimistic lock: concurrent progress events or admin actions on the same campaign cannot
      * both advance or pause it. The loser fails and its Kafka message is retried.
      */
@@ -94,6 +101,9 @@ public class RolloutCampaign {
 
     public Double getFailureThresholdPercent() { return failureThresholdPercent; }
     public void setFailureThresholdPercent(Double failureThresholdPercent) { this.failureThresholdPercent = failureThresholdPercent; }
+
+    public long getAcceptedFailures() { return acceptedFailures; }
+    public void setAcceptedFailures(long acceptedFailures) { this.acceptedFailures = acceptedFailures; }
 
     public User getCreatedBy() { return createdBy; }
     public void setCreatedBy(User createdBy) { this.createdBy = createdBy; }

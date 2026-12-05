@@ -1,10 +1,12 @@
 package com.pulse.connected.messaging;
 
+import com.pulse.connected.common.exception.ResourceNotFoundException;
 import tools.jackson.core.JacksonException;
 import org.apache.kafka.common.TopicPartition;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.kafka.core.KafkaTemplate;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.kafka.listener.CommonErrorHandler;
@@ -18,7 +20,7 @@ import org.springframework.util.backoff.ExponentialBackOff;
  * listener container factory). Listeners throw instead of swallowing exceptions:
  * <ul>
  *   <li>transient failures are retried with exponential backoff;</li>
- *   <li>malformed payloads are not retried;</li>
+ *   <li>malformed or invalid messages, and ones for things that don't exist, are not retried;</li>
  *   <li>after the last attempt the record is published to {@code <topic>.DLT} with the exception
  *       in its headers, so nothing is silently lost and messages can be inspected or replayed.</li>
  * </ul>
@@ -45,7 +47,13 @@ public class KafkaErrorHandlingConfig {
         backOff.setMaxElapsedTime(maxElapsedMs);
 
         DefaultErrorHandler handler = new DefaultErrorHandler(recoverer, backOff);
-        handler.addNotRetryableExceptions(JacksonException.class);
+        // Failures a retry can't fix go straight to the DLT: retrying blocks the partition for the
+        // whole backoff window (other vehicles' events wait behind it) and ends there anyway.
+        handler.addNotRetryableExceptions(
+                JacksonException.class,                 // malformed payload
+                ResourceNotFoundException.class,        // refers to something that doesn't exist (e.g. deleted)
+                IllegalArgumentException.class,         // well-formed but invalid values
+                DataIntegrityViolationException.class); // violates a database constraint
         return handler;
     }
 }

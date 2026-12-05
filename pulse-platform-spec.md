@@ -245,6 +245,7 @@ Staged rollout logic:
 3. Backend monitors the failure rate within the active stage.
 4. If failure rate stays below `failureThresholdPercent` and the stage completes → auto-advance to next stage.
 5. If failure rate exceeds threshold → auto-pause the campaign and notify `FLEET_ADMIN` via WebSocket.
+   Resuming accepts the stage's failures so far: the stage only auto-pauses again after a further failure while still over the threshold.
 
 ### 6.4 Per-Vehicle Update Lifecycle
 

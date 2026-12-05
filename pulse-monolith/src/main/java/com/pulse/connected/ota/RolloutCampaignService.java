@@ -116,6 +116,11 @@ public class RolloutCampaignService {
             throw new ConflictException("Cannot start campaign in status: " + campaign.getStatus());
         }
 
+        if (campaign.getStatus() == CampaignStatus.PAUSED) {
+            // Resuming accepts the failures so far; without this the stage, still over the threshold,
+            // would pause again on the next progress event of any vehicle.
+            campaign.setAcceptedFailures(progressOf(campaign).stageFailed(campaign.getCurrentStageIndex()));
+        }
         campaign.setStatus(CampaignStatus.IN_PROGRESS);
         RolloutCampaign saved = campaignRepository.save(campaign);
         
@@ -375,7 +380,7 @@ public class RolloutCampaignService {
                 campaign.getId(), stageIdx + 1, failedCount, stageTotal - timedOut, timedOut,
                 String.format("%.2f", failureRate), campaign.getFailureThresholdPercent());
 
-        if (failureRate > campaign.getFailureThresholdPercent()) {
+        if (failureRate > campaign.getFailureThresholdPercent() && failedCount > campaign.getAcceptedFailures()) {
             log.warn("AUTO-PAUSING campaign [{}]: stage failure rate {}% exceeded threshold {}%",
                     campaign.getId(), String.format("%.2f", failureRate), campaign.getFailureThresholdPercent());
 
@@ -438,6 +443,7 @@ public class RolloutCampaignService {
             int nextStageIdx = campaign.getCurrentStageIndex() + 1;
             if (nextStageIdx < campaign.getStages().size()) {
                 campaign.setCurrentStageIndex(nextStageIdx);
+                campaign.setAcceptedFailures(0);
                 log.info("Stage {} completed. Auto-advancing campaign [{}] to stage {} ({}%)",
                         campaign.getCurrentStageIndex(), campaign.getId(), nextStageIdx + 1, campaign.getStages().get(nextStageIdx).getPercentage());
                 executeActiveStage(campaign);
