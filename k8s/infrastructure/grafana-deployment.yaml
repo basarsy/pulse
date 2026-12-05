@@ -19,14 +19,22 @@ spec:
     spec:
       containers:
         - name: grafana
-          image: grafana/grafana:latest
+          image: grafana/grafana:11.1.0 # same as docker-compose.yml
           ports:
             - containerPort: 3000
+          # From app-secrets (config/secrets.env), not a well-known admin/admin: anyone who can
+          # port-forward to Grafana would otherwise be its admin.
           env:
             - name: GF_SECURITY_ADMIN_USER
-              value: "admin"
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: GRAFANA_ADMIN_USER
             - name: GF_SECURITY_ADMIN_PASSWORD
-              value: "admin"
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: GRAFANA_ADMIN_PASSWORD
           resources:
             requests:
               memory: "256Mi"
