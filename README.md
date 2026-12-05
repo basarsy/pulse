@@ -264,6 +264,7 @@ sequenceDiagram
 - **Decision:**
   - A refresh token is an opaque random value stored as its SHA-256 hash (`refresh_tokens`). Every refresh replaces it with a new one in the same family (one family per login).
   - Presenting a replaced token again is treated as theft and revokes the whole family, unless it was replaced less than 10 seconds ago (two tabs refreshing at once). The revocation repeats until nothing changes, so a successor that a concurrent refresh adds meanwhile is revoked too.
+  - A family ends 7 days after sign-in (`session-max-ms`) however often it is refreshed: each new token expires at the earlier of 24 hours and that end, so a stolen token can't be kept alive by refreshing it.
   - `POST /auth/logout` revokes the family; the dashboard clears its storage first, then sends it.
   - On CONNECT, each replica schedules a close of that WebSocket session (code `4001`) for the moment its access token expires. The dashboard refreshes before reconnecting, and stops reconnecting once the session is over.
 - **Ruled out:**

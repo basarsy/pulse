@@ -41,14 +41,17 @@ public class RefreshTokenService {
     private final AuditLogService auditLogService;
     private final Clock clock;
     private final Duration lifetime;
+    private final Duration sessionMax;
     private final SecureRandom random = new SecureRandom();
 
     public RefreshTokenService(RefreshTokenRepository repository, AuditLogService auditLogService, Clock clock,
-                               @Value("${pulse.security.jwt.refresh-expiration-ms}") long refreshExpirationMs) {
+                               @Value("${pulse.security.jwt.refresh-expiration-ms}") long refreshExpirationMs,
+                               @Value("${pulse.security.jwt.session-max-ms}") long sessionMaxMs) {
         this.repository = repository;
         this.auditLogService = auditLogService;
         this.clock = clock;
         this.lifetime = Duration.ofMillis(refreshExpirationMs);
+        this.sessionMax = Duration.ofMillis(sessionMaxMs);
     }
 
     /** What a successful rotation yields: the user and the replacement token. */
@@ -58,7 +61,8 @@ public class RefreshTokenService {
     /** Starts a new token family for the user and returns the raw token. */
     @Transactional
     public String issue(User user) {
-        return store(user.getId(), UUID.randomUUID(), clock.instant());
+        Instant now = clock.instant();
+        return store(user.getId(), UUID.randomUUID(), now, now.plus(sessionMax));
     }
 
     /**
@@ -73,7 +77,8 @@ public class RefreshTokenService {
             return Optional.empty();
         }
         RefreshToken token = found.get();
-        if (token.getRevokedAt() != null || !token.getExpiresAt().isAfter(now)) {
+        if (token.getRevokedAt() != null || !token.getExpiresAt().isAfter(now)
+                || !token.getSessionExpiresAt().isAfter(now)) {
             return Optional.empty();
         }
         if (token.getReplacedAt() != null) {
@@ -86,7 +91,8 @@ public class RefreshTokenService {
             return Optional.empty();
         }
         token.setReplacedAt(now);
-        String next = store(token.getUserId(), token.getFamilyId(), now);
+        // The session end carries over: rotating keeps a session alive, never longer than sessionMax.
+        String next = store(token.getUserId(), token.getFamilyId(), now, token.getSessionExpiresAt());
         return Optional.of(new Rotation(token.getUserId(), next));
     }
 
@@ -122,12 +128,18 @@ public class RefreshTokenService {
         }
     }
 
-    private String store(UUID userId, UUID familyId, Instant now) {
+    private String store(UUID userId, UUID familyId, Instant now, Instant sessionExpiresAt) {
         byte[] bytes = new byte[TOKEN_BYTES];
         random.nextBytes(bytes);
         String raw = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-        repository.save(new RefreshToken(UUID.randomUUID(), userId, familyId, hash(raw), now.plus(lifetime), now));
+        Instant expiresAt = min(now.plus(lifetime), sessionExpiresAt);
+        repository.save(new RefreshToken(UUID.randomUUID(), userId, familyId, hash(raw), expiresAt,
+                sessionExpiresAt, now));
         return raw;
+    }
+
+    private static Instant min(Instant a, Instant b) {
+        return a.isBefore(b) ? a : b;
     }
 
     private static String hash(String rawToken) {

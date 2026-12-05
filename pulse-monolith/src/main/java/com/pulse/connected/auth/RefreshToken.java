@@ -27,6 +27,10 @@ public class RefreshToken {
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
 
+    /** End of the whole sign-in session (token family): rotation never extends it. */
+    @Column(name = "session_expires_at", nullable = false)
+    private Instant sessionExpiresAt;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -39,12 +43,14 @@ public class RefreshToken {
     public RefreshToken() {
     }
 
-    public RefreshToken(UUID id, UUID userId, UUID familyId, String tokenHash, Instant expiresAt, Instant createdAt) {
+    public RefreshToken(UUID id, UUID userId, UUID familyId, String tokenHash, Instant expiresAt,
+                        Instant sessionExpiresAt, Instant createdAt) {
         this.id = id;
         this.userId = userId;
         this.familyId = familyId;
         this.tokenHash = tokenHash;
         this.expiresAt = expiresAt;
+        this.sessionExpiresAt = sessionExpiresAt;
         this.createdAt = createdAt;
     }
 
@@ -53,6 +59,7 @@ public class RefreshToken {
     public UUID getFamilyId() { return familyId; }
     public String getTokenHash() { return tokenHash; }
     public Instant getExpiresAt() { return expiresAt; }
+    public Instant getSessionExpiresAt() { return sessionExpiresAt; }
     public Instant getCreatedAt() { return createdAt; }
 
     public Instant getReplacedAt() { return replacedAt; }
