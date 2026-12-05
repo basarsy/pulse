@@ -18,9 +18,20 @@ spec:
         app: pulse
         component: postgres
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70 # postgres in postgres:16-alpine
+        runAsGroup: 70
+        fsGroup: 70 # the volume is group-writable, so initdb can create PGDATA in it
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: postgres
           image: postgres:16-alpine
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           ports:
             - containerPort: 5432
           env:
@@ -34,6 +45,10 @@ spec:
                 secretKeyRef:
                   name: app-secrets
                   key: POSTGRES_PASSWORD
+            # A subdirectory of the volume: a fresh volume's root often holds lost+found, and initdb
+            # refuses to initialise a directory that isn't empty.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
             - name: POSTGRES_DB
               valueFrom:
                 configMapKeyRef:

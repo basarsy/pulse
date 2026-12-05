@@ -16,8 +16,9 @@ RUN mvn -B -q -pl pulse-monolith -am package -DskipTests
 # Stage 2: minimal runtime image, non-root
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
-RUN addgroup -S pulse && adduser -S pulse -G pulse
-USER pulse:pulse
+# Fixed, numeric IDs: Kubernetes can only check runAsNonRoot against a numeric user.
+RUN addgroup -S -g 10001 pulse && adduser -S -u 10001 -G pulse pulse
+USER 10001:10001
 
 COPY --from=builder /build/pulse-monolith/target/pulse-monolith-*.jar app.jar
 EXPOSE 8080

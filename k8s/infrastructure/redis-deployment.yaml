@@ -17,9 +17,19 @@ spec:
         app: pulse
         component: redis
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999 # redis in redis:7-alpine (the command bypasses the entrypoint that drops root)
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: redis
           image: redis:7-alpine
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           # Password from app-secrets; the app reads the same key (REDIS_PASSWORD). An empty value would
           # turn authentication off, so Redis refuses to start without one.
           command: ["sh", "-c"]

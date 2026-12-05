@@ -19,9 +19,19 @@ spec:
         component: dashboard
         version: latest
     spec:
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: dashboard
           image: pulse-dashboard:0.0.1-SNAPSHOT
+          securityContext:
+            allowPrivilegeEscalation: false
+            # nginx starts as root to bind port 80, then runs its workers as the nginx user: only
+            # what that needs.
+            capabilities:
+              drop: ["ALL"]
+              add: ["CHOWN", "SETUID", "SETGID", "NET_BIND_SERVICE"]
           env:
             - name: API_UPSTREAM
               value: "http://pulse-app:8080"

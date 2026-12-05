@@ -513,3 +513,7 @@ Inside the `pulse` namespace every pod denies incoming traffic except from the c
 
 Redis needs `REDIS_PASSWORD` in `k8s/config/secrets.env`. A `secrets.env` created before this setting existed doesn't have it, so add it, or Redis won't start.
 
+The same goes for `GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD` (Grafana's admin account), or Grafana won't start.
+
+Postgres keeps its data in `pgdata/` on its volume and Kafka its logs in `data/`, since a fresh volume's root often holds `lost+found`. A deployment from before this change has its files at the volume root, and would start empty. Move them first, with Postgres and Kafka scaled to 0, from a pod that mounts the volume: `mkdir pgdata && mv` everything except `lost+found` and `pgdata` into it (likewise `data/` for Kafka).
+

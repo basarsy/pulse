@@ -6,10 +6,15 @@ on:
   pull_request:
     branches: [ "main" ]
 
+# The token only needs to read the repository: a compromised action or dependency gets nothing more.
+permissions:
+  contents: read
+
 jobs:
   backend:
     name: Backend (build, test, image)
     runs-on: ubuntu-latest
+    timeout-minutes: 30 # every job: a hung step (Testcontainers, kind, a registry) fails fast, not after 6 h
 
     steps:
       - name: Checkout
@@ -46,6 +51,7 @@ jobs:
   k8s-manifests:
     name: Kubernetes manifests render
     runs-on: ubuntu-latest
+    timeout-minutes: 5
 
     steps:
       - name: Checkout
@@ -59,6 +65,7 @@ jobs:
   k8s-network-policies:
     name: Kubernetes network policies enforced
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout
@@ -76,6 +83,7 @@ jobs:
   dashboard:
     name: Dashboard (lint, test, build)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: Checkout

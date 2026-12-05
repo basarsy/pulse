@@ -17,9 +17,19 @@ spec:
         app: pulse
         component: prometheus
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534 # nobody, as in the image
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: prometheus
-          image: prom/prometheus:latest
+          image: prom/prometheus:v2.53.0 # same as docker-compose.yml
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           ports:
             - containerPort: 9090
           resources:

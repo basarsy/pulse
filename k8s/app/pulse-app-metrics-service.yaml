@@ -1,0 +1,19 @@
+# Headless: its DNS name resolves to every ready app pod rather than one virtual IP, so Prometheus
+# scrapes each pod (dns_sd_configs in prometheus-configmap.yaml). Scraping the pulse-app Service
+# instead reached a random pod each time, mixing the pods' counters into one jumping series.
+apiVersion: v1
+kind: Service
+metadata:
+  name: pulse-app-metrics
+  labels:
+    app: pulse
+    component: pulse-app
+spec:
+  clusterIP: None
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+  selector:
+    app: pulse
+    component: pulse-app

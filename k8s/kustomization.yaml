@@ -18,6 +18,7 @@ resources:
   - infrastructure/grafana-service.yaml
   - infrastructure/grafana-deployment.yaml
   - app/pulse-app-service.yaml
+  - app/pulse-app-metrics-service.yaml
   - app/pulse-app-deployment.yaml
   - dashboard/dashboard-service.yaml
   - dashboard/dashboard-deployment.yaml

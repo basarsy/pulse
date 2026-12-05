@@ -52,9 +52,16 @@ done
 [[ $out == *PONG* ]] || fail "the app could not reach Redis with the password"
 
 echo "--- the app, without the password"
-out=$(redis_cli "$NS" as-app-no-password "app=pulse,component=pulse-app" ping)
-echo "$out"
-[[ $out == *NOAUTH* ]] || fail "Redis answered without the password"
+# Another new pod, so the same propagation delay as above: it is retried while the connection is
+# still blocked, and never once Redis replies. So a reply other than NOAUTH (a PONG) fails at once.
+for attempt in 1 2 3 4 5; do
+  out=$(redis_cli "$NS" "as-app-no-password-$attempt" "app=pulse,component=pulse-app" ping)
+  echo "$out"
+  [[ $out == *CONNECTION_FAILED* ]] || break
+  echo "(attempt $attempt: not reachable yet, retrying)"
+  sleep 3
+done
+[[ $out == *NOAUTH* ]] || fail "Redis answered without the password, or the app couldn't reach it"
 
 blocked() { [[ $1 == *CONNECTION_FAILED* && $1 != *PONG* && $1 != *resolve* ]]; }
 
