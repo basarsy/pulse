@@ -46,6 +46,8 @@ class RequestValidationTest {
                 Arguments.of(new RefreshTokenRequest(""), "refreshToken", "Refresh token is required"),
                 Arguments.of(new RegisterRequest("a@example.com", "1234567", "Ada"), "password", "Password must be 8 to 72 characters"),
                 Arguments.of(new RegisterRequest("a@example.com", "x".repeat(73), "Ada"), "password", "Password must be 8 to 72 characters"),
+                Arguments.of(new RegisterRequest("a@example.com", "é".repeat(40), "Ada"), "password",
+                        "Password is too long: accented letters and symbols count as more than one character"),
                 Arguments.of(new RegisterRequest("a@example.com", "secret12", null), "fullName", "Full name is required"),
                 Arguments.of(new AuthorizeUserRequest("nope"), "userEmail", "Invalid email format"),
                 Arguments.of(new CreateVehicleRequest("SHORTVIN", "Model X", 2024), "vin", "VIN must be exactly 17 characters"),

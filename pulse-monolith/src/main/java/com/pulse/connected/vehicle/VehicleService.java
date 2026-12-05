@@ -79,7 +79,8 @@ public class VehicleService {
     @Transactional
     public VehicleResponse claimVehicle(ClaimVehicleRequest request, User owner) {
         String throttleKey = owner.getId().toString();
-        claimThrottle.lockedFor(throttleKey).ifPresent(retryAfter -> {
+        // Counted up front, so parallel guesses from one user can't all get in before any is counted.
+        claimThrottle.attempt(throttleKey).ifPresent(retryAfter -> {
             throw new ThrottledException("Too many failed claim attempts. Try again later.", retryAfter);
         });
 
@@ -90,7 +91,6 @@ public class VehicleService {
         if (vehicle == null || vehicle.getOwner() != null || vehicle.getClaimCodeHash() == null || !MessageDigest.isEqual(
                 vehicle.getClaimCodeHash().getBytes(StandardCharsets.UTF_8),
                 submittedHash.getBytes(StandardCharsets.UTF_8))) {
-            claimThrottle.recordFailure(throttleKey);
             throw new BadRequestException("Invalid VIN or claim code");
         }
 

@@ -5,6 +5,16 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.lessThanOrEqualTo;
@@ -65,6 +75,47 @@ class LoginThrottlingTest extends AbstractIntegrationTest {
         }
 
         attempt(email, "wrong-password").andExpect(status().isTooManyRequests());
+    }
+
+    /** The attempt is counted before the slow password check, so a burst can't all slip under the limit. */
+    @Test
+    void parallelGuesses_GetNoMoreThanFiveTries() throws Exception {
+        String email = uniqueEmail("throttle-burst");
+        register(email);
+        int guesses = 20;
+        ExecutorService pool = Executors.newFixedThreadPool(guesses);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            List<Future<Integer>> statuses = new ArrayList<>();
+            for (int i = 0; i < guesses; i++) {
+                statuses.add(pool.submit(() -> {
+                    start.await();
+                    return attempt(email, "wrong-password").andReturn().getResponse().getStatus();
+                }));
+            }
+            start.countDown();
+            int tried = 0;
+            for (Future<Integer> status : statuses) {
+                if (status.get(60, TimeUnit.SECONDS) == 401) {
+                    tried++;
+                }
+            }
+            assertThat(tried).isLessThanOrEqualTo(5);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    /** bcrypt ignores everything past 72 bytes, so the limit is in UTF-8 bytes, not characters. */
+    @Test
+    void registration_RejectsPasswordsOver72Bytes() throws Exception {
+        String password = "é".repeat(40); // 40 characters, 80 bytes
+        mvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"%s","password":"%s","fullName":"Long Password"}
+                                """.formatted(uniqueEmail("long"), password)))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

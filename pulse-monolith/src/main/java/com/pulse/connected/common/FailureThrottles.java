@@ -25,7 +25,7 @@ public class FailureThrottles {
      * @param keyPrefix     Redis key prefix, e.g. {@code "login:failures:"}
      * @param skippedMetric counter incremented whenever the throttle is skipped because Redis is down
      */
-    public FailureThrottle create(String keyPrefix, int maxFailures, Duration window, String skippedMetric) {
-        return new FailureThrottle(redisTemplate, breakers, meters, keyPrefix, maxFailures, window, skippedMetric);
+    public FailureThrottle create(String keyPrefix, int maxAttempts, Duration window, String skippedMetric) {
+        return new FailureThrottle(redisTemplate, breakers, meters, keyPrefix, maxAttempts, window, skippedMetric);
     }
 }

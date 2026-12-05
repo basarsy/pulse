@@ -18,13 +18,15 @@ no production extras.
 
 ## Design
 
-- **Passwords:** registration requires 8–72 characters (8: NIST SP 800-63B minimum; 72: bcrypt
+- **Passwords:** registration requires 8–72 characters and at most 72 UTF-8 bytes (8: NIST SP 800-63B minimum; 72: bcrypt
   ignores bytes beyond it). Login doesn't check length, so existing shorter passwords still work.
   The dashboard's sign-up form uses the same bounds.
 - **Throttling:** 5 failed sign-ins for one (normalised) email within a 15-minute fixed window →
   every further attempt, even with the right password, gets `429` with `Retry-After` (seconds left
   in the window) and no password check. A successful sign-in clears the count. Unknown emails are
-  counted too, so the response doesn't reveal whether an account exists.
+  counted too and checked against a dummy hash, so neither the response nor its timing reveals
+  whether an account exists. Each attempt is counted (one atomic Redis INCR) before the password
+  check, so parallel guesses can't all slip in while bcrypt runs.
 - Redis down: the throttle is skipped (logged, counted), as for commands, behind a circuit breaker.
 - Known trade-off, documented in the README: knowing someone's email lets you lock them out for 15
   minutes.
