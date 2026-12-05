@@ -1,6 +1,6 @@
 package com.pulse.connected.common;
 
-import com.fasterxml.jackson.databind.JsonMappingException;
+import tools.jackson.core.JacksonException;
 import com.pulse.connected.common.dto.ErrorResponse;
 import com.pulse.connected.common.exception.BadRequestException;
 import com.pulse.connected.common.exception.ConflictException;
@@ -110,9 +110,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     protected ResponseEntity<Object> handleHttpMessageNotReadable(HttpMessageNotReadableException ex, HttpHeaders headers,
                                                                   HttpStatusCode status, WebRequest request) {
         List<String> details = List.of();
-        if (ex.getCause() instanceof JsonMappingException mapping) {
+        if (ex.getCause() instanceof JacksonException mapping) {
             String field = mapping.getPath().stream()
-                    .map(JsonMappingException.Reference::getFieldName)
+                    .map(JacksonException.Reference::getPropertyName)
                     .filter(Objects::nonNull)
                     .collect(Collectors.joining("."));
             if (!field.isEmpty()) {

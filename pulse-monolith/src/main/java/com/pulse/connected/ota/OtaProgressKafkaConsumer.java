@@ -2,8 +2,8 @@ package com.pulse.connected.ota;
 
 import com.pulse.connected.messaging.KafkaTopics;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.pulse.connected.messaging.dto.OtaUpdateProgressEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,7 +27,7 @@ public class OtaProgressKafkaConsumer {
     // campaign per event.
     @KafkaListener(id = "ota-progress", topics = KafkaTopics.OTA_UPDATE_STATUS, groupId = "backend-service-group",
             concurrency = "${pulse.ota.progress-consumer-concurrency:3}")
-    public void consumeOtaUpdateProgress(String message) throws JsonProcessingException {
+    public void consumeOtaUpdateProgress(String message) throws JacksonException {
         // Exceptions propagate to the shared error handler (retry, then dead-letter topic).
         OtaUpdateProgressEvent event = objectMapper.readValue(message, OtaUpdateProgressEvent.class);
         log.info("Received OTA update progress for update [{}] vehicle [{}] status [{}] progress [{}%]",

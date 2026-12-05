@@ -21,7 +21,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
-import org.springframework.messaging.converter.MappingJackson2MessageConverter;
+import org.springframework.messaging.converter.JacksonJsonMessageConverter;
 import org.springframework.messaging.simp.stomp.StompFrameHandler;
 import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
@@ -175,7 +175,7 @@ class LiveUpdatesAcrossInstancesTest extends AbstractIntegrationTest {
         if (instanceB == null) {
             instanceB = startInstance(Map.of());
             await().atMost(Duration.ofSeconds(10))
-                    .until(() -> instanceB.getBean(RedisMessageListenerContainer.class).isListening());
+                    .until(() -> instanceB.getBean("liveUpdatesListenerContainer", RedisMessageListenerContainer.class).isListening());
         }
         return instanceB;
     }
@@ -332,7 +332,7 @@ class LiveUpdatesAcrossInstancesTest extends AbstractIntegrationTest {
     private BlockingQueue<Map<String, Object>> subscribe(int instancePort, String accessToken, String topic)
             throws Exception {
         WebSocketStompClient client = new WebSocketStompClient(new StandardWebSocketClient());
-        client.setMessageConverter(new MappingJackson2MessageConverter());
+        client.setMessageConverter(new JacksonJsonMessageConverter());
         StompHeaders connectHeaders = new StompHeaders();
         connectHeaders.add("Authorization", "Bearer " + accessToken);
         StompSession session = client.connectAsync("ws://localhost:{port}/ws-pulse/websocket",

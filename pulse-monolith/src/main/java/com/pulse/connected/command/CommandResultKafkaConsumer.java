@@ -2,8 +2,8 @@ package com.pulse.connected.command;
 
 import com.pulse.connected.messaging.KafkaTopics;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.pulse.connected.messaging.dto.CommandResultEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,7 +24,7 @@ public class CommandResultKafkaConsumer {
     }
 
     @KafkaListener(topics = KafkaTopics.VEHICLE_COMMAND_RESULTS, groupId = "backend-service-group")
-    public void consumeCommandResult(String message) throws JsonProcessingException {
+    public void consumeCommandResult(String message) throws JacksonException {
         // Exceptions propagate to the shared error handler (retry, then dead-letter topic).
         CommandResultEvent event = objectMapper.readValue(message, CommandResultEvent.class);
         log.info("Received command result for command [{}] status [{}] vehicle [{}]",

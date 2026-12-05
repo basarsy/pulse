@@ -1,7 +1,7 @@
 # Pulse — Connected Vehicle & Fleet OTA Platform
 
 [![Java](https://img.shields.io/badge/Java-21-orange.svg)](https://oracle.com/java/)
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.3.5-brightgreen.svg)](https://spring.io/projects/spring-boot)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.3-brightgreen.svg)](https://spring.io/projects/spring-boot)
 [![Spring Modulith](https://img.shields.io/badge/Spring-Modulith-6db33f.svg)](https://spring.io/projects/spring-modulith)
 [![React](https://img.shields.io/badge/React-18-blue.svg)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-blue.svg)](https://www.typescriptlang.org/)
@@ -376,12 +376,12 @@ sequenceDiagram
 
 ## 🛠️ Tech Stack
 
-- **Backend**: Java 21, Spring Boot 3.3.5, Spring Modulith 1.2.5
+- **Backend**: Java 21, Spring Boot 4.1.3, Spring Modulith 2.1.3
 - **Frontend**: React 18, TypeScript 5, Vite 5, STOMP over WebSocket (`@stomp/stompjs`), Vitest, ESLint 9, CSS Modules with design tokens, Lucide icons, IBM Plex
-- **Security**: Spring Security, JJWT 0.12.6
+- **Security**: Spring Security, JJWT 0.13.0
 - **Persistence**: Spring Data JPA, PostgreSQL 16, Flyway
 - **Rate limiting & live-update fan-out**: Redis 7 (Spring Data Redis, pub/sub)
-- **Scheduling across replicas**: ShedLock 6.10 (locks in Postgres)
+- **Scheduling across replicas**: ShedLock 7.12 (locks in Postgres)
 - **Messaging**: Apache Kafka 3.7 (KRaft mode)
 - **Fault Tolerance**: Resilience4j 2.2.0
 - **Observability**: Micrometer, Spring Boot Actuator, Prometheus, Grafana

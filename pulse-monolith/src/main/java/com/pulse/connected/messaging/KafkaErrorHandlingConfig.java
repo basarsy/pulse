@@ -1,6 +1,6 @@
 package com.pulse.connected.messaging;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import tools.jackson.core.JacksonException;
 import org.apache.kafka.common.TopicPartition;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -45,7 +45,7 @@ public class KafkaErrorHandlingConfig {
         backOff.setMaxElapsedTime(maxElapsedMs);
 
         DefaultErrorHandler handler = new DefaultErrorHandler(recoverer, backOff);
-        handler.addNotRetryableExceptions(JsonProcessingException.class);
+        handler.addNotRetryableExceptions(JacksonException.class);
         return handler;
     }
 }

@@ -1,7 +1,7 @@
 package com.pulse.connected.ota;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.pulse.connected.messaging.KafkaPublishException;
 import com.pulse.connected.messaging.KafkaTopics;
 import com.pulse.connected.messaging.dto.OtaInstructionEvent;
@@ -44,7 +44,7 @@ public class OtaKafkaProducer {
             log.info("Dispatched OTA instruction [{}] version [{}] to vehicle [{}] on partition [{}]",
                     event.updateStatusId(), event.targetVersionLabel(), event.vehicleId(),
                     result.getRecordMetadata().partition());
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new KafkaPublishException("Could not serialise OTA instruction " + event.updateStatusId(), e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

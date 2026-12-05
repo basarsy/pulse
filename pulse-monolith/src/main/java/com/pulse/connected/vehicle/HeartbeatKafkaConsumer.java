@@ -1,7 +1,7 @@
 package com.pulse.connected.vehicle;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.pulse.connected.messaging.KafkaTopics;
 import com.pulse.connected.messaging.dto.VehicleHeartbeatEvent;
 import org.springframework.kafka.annotation.KafkaListener;
@@ -19,7 +19,7 @@ public class HeartbeatKafkaConsumer {
     }
 
     @KafkaListener(topics = KafkaTopics.VEHICLE_HEARTBEAT, groupId = "backend-service-group")
-    public void consumeHeartbeat(String message) throws JsonProcessingException {
+    public void consumeHeartbeat(String message) throws JacksonException {
         // Exceptions propagate to the shared error handler (retry, then dead-letter topic).
         VehicleHeartbeatEvent event = objectMapper.readValue(message, VehicleHeartbeatEvent.class);
         heartbeats.record(event.vehicleId());

@@ -1,7 +1,7 @@
 package com.pulse.connected.websocket;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -46,7 +46,7 @@ class LiveUpdatesTest {
 
     private final StringRedisTemplate redis = mock(StringRedisTemplate.class);
     private final SimpMessageSendingOperations local = mock(SimpMessageSendingOperations.class);
-    private final ObjectMapper json = new ObjectMapper().findAndRegisterModules();
+    private final ObjectMapper json = new ObjectMapper();
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final CountDownLatch redisBlocked = new CountDownLatch(1);
 
@@ -202,8 +202,8 @@ class LiveUpdatesTest {
         });
 
         var order = inOrder(local);
-        order.verify(local).convertAndSend("/topic/rollouts/r1", Map.of("n", 1));
-        order.verify(local).convertAndSend("/topic/rollouts/r1", Map.of("n", 2));
+        order.verify(local).convertAndSend("/topic/rollouts/r1", (Object) Map.of("n", 1));
+        order.verify(local).convertAndSend("/topic/rollouts/r1", (Object) Map.of("n", 2));
         verify(redis, timeout(2000).times(2)).convertAndSend(eq(CHANNEL), anyString());
     }
 
@@ -222,7 +222,7 @@ class LiveUpdatesTest {
     void outsideTransaction_SendsImmediately() {
         liveUpdates.publish("/topic/rollouts/r1", Map.of("status", "SENT"));
 
-        verify(local).convertAndSend("/topic/rollouts/r1", Map.of("status", "SENT"));
+        verify(local).convertAndSend("/topic/rollouts/r1", (Object) Map.of("status", "SENT"));
     }
 
     @Test
@@ -235,7 +235,7 @@ class LiveUpdatesTest {
                     }
                 }));
 
-        verify(local).convertAndSend("/topic/rollouts/r1", Map.of("n", 2));
+        verify(local).convertAndSend("/topic/rollouts/r1", (Object) Map.of("n", 2));
     }
 
     @Test
@@ -246,11 +246,11 @@ class LiveUpdatesTest {
         assertThatThrownBy(() -> tx.executeWithoutResult(outer -> {
             liveUpdates.publish("/topic/rollouts/r1", Map.of("n", "outer"));
             inner.executeWithoutResult(status -> liveUpdates.publish("/topic/rollouts/r1", Map.of("n", "inner")));
-            verify(local).convertAndSend("/topic/rollouts/r1", Map.of("n", "inner"));
+            verify(local).convertAndSend("/topic/rollouts/r1", (Object) Map.of("n", "inner"));
             throw new IllegalStateException("outer rolls back");
         })).isInstanceOf(IllegalStateException.class);
 
-        verify(local, never()).convertAndSend("/topic/rollouts/r1", Map.of("n", "outer"));
+        verify(local, never()).convertAndSend("/topic/rollouts/r1", (Object) Map.of("n", "outer"));
         assertThat(TransactionSynchronizationManager.getResourceMap()).isEmpty();
     }
 
@@ -264,20 +264,20 @@ class LiveUpdatesTest {
                     }
                 }));
 
-        verify(local).convertAndSend("/topic/rollouts/r1", Map.of("n", "late"));
+        verify(local).convertAndSend("/topic/rollouts/r1", (Object) Map.of("n", "late"));
         assertThat(TransactionSynchronizationManager.getResourceMap()).isEmpty();
     }
 
     @Test
     void aFailingSend_DoesNotStopTheRestOfTheTransactionsUpdates() {
-        doThrow(new IllegalStateException("broker down")).when(local).convertAndSend("/topic/rollouts/r1", Map.of("n", 1));
+        doThrow(new IllegalStateException("broker down")).when(local).convertAndSend("/topic/rollouts/r1", (Object) Map.of("n", 1));
 
         tx.executeWithoutResult(status -> {
             liveUpdates.publish("/topic/rollouts/r1", Map.of("n", 1));
             liveUpdates.publish("/topic/rollouts/r1", Map.of("n", 2));
         });
 
-        verify(local).convertAndSend("/topic/rollouts/r1", Map.of("n", 2));
+        verify(local).convertAndSend("/topic/rollouts/r1", (Object) Map.of("n", 2));
     }
 
     /**

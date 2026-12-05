@@ -1,6 +1,6 @@
 package com.pulse.connected.ota;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.pulse.connected.common.exception.ConflictException;
 import com.pulse.connected.auth.Role;
 import com.pulse.connected.auth.User;
