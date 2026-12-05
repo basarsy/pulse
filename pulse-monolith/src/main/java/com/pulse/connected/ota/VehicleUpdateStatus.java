@@ -12,6 +12,9 @@ import java.util.UUID;
 @Table(name = "vehicle_update_status")
 public class VehicleUpdateStatus {
 
+    /** Length of the error_message column (V1). */
+    static final int ERROR_MESSAGE_MAX_LENGTH = 500;
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
@@ -41,7 +44,7 @@ public class VehicleUpdateStatus {
     @Column(name = "completed_at")
     private Instant completedAt;
 
-    @Column(name = "error_message", length = 500)
+    @Column(name = "error_message", length = ERROR_MESSAGE_MAX_LENGTH)
     private String errorMessage;
 
     /** Index of the rollout stage in which this vehicle was targeted. */

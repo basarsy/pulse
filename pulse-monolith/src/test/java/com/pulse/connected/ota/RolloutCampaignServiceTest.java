@@ -348,6 +348,22 @@ class RolloutCampaignServiceTest {
         assertThat(failed.getStatus()).isEqualTo(UpdateStatus.ROLLED_BACK);
     }
 
+    // error_message is VARCHAR(500): a longer report would fail the save, be dead-lettered, and the
+    // update would later time out instead of counting as the failure it was.
+    @Test
+    void failureWithLongErrorMessage_IsStoredTruncatedToTheColumn() {
+        VehicleUpdateStatus installing = update(vehicle1, 0, UpdateStatus.INSTALLING);
+        stubLockedLookup(installing);
+        when(vehicleUpdateStatusRepository.saveAndFlush(any())).thenAnswer(saved());
+        String ecuLog = "E".repeat(600);
+
+        campaignService.handleVehicleUpdateProgress(new OtaUpdateProgressEvent(
+                installing.getId(), vehicle1.getId(), campaign.getId(), UpdateStatus.FAILED, null, ecuLog, null));
+
+        assertThat(installing.getStatus()).isEqualTo(UpdateStatus.FAILED);
+        assertThat(installing.getErrorMessage()).hasSize(500).startsWith("EEEE");
+    }
+
     private VehicleUpdateStatus update(Vehicle vehicle, int stageIndex, UpdateStatus status) {
         return persisted(VehicleUpdateStatus.builder()
                 .id(UUID.randomUUID())
