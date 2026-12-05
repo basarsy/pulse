@@ -74,7 +74,8 @@ pulse:
       # Required. HS256 needs at least 32 bytes. Dev value lives in application-local.yml.
       secret: ${JWT_SECRET}
       expiration-ms: 3600000 # 1 hour
-      refresh-expiration-ms: 86400000 # 24 hours
+      refresh-expiration-ms: 86400000 # 24 hours, from each rotation (an active session slides)
+      session-max-ms: 604800000 # 7 days from sign-in: rotation never extends a session past this
 
 # Actuator & Observability
 management:

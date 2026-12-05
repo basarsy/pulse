@@ -29,6 +29,7 @@ class RefreshTokenServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-12-04T10:00:00Z");
     private static final long LIFETIME_MS = 86_400_000L;
+    private static final long SESSION_MAX_MS = 7 * 86_400_000L;
 
     @Mock
     private RefreshTokenRepository repository;
@@ -41,7 +42,7 @@ class RefreshTokenServiceTest {
     @BeforeEach
     void setUp() {
         clock = new MutableClock(NOW);
-        service = new RefreshTokenService(repository, auditLogService, clock, LIFETIME_MS);
+        service = new RefreshTokenService(repository, auditLogService, clock, LIFETIME_MS, SESSION_MAX_MS);
     }
 
     @Test
@@ -59,6 +60,33 @@ class RefreshTokenServiceTest {
         assertThat(token.getUserId()).isEqualTo(user.getId());
         assertThat(token.getCreatedAt()).isEqualTo(NOW);
         assertThat(token.getExpiresAt()).isEqualTo(NOW.plusMillis(LIFETIME_MS));
+        assertThat(token.getSessionExpiresAt()).isEqualTo(NOW.plusMillis(SESSION_MAX_MS));
+    }
+
+    // Each rotation used to grant a fresh lifetime, so a stolen token refreshed once a day lived forever.
+    @Test
+    void rotate_NewTokenNeverOutlivesTheSession() {
+        Instant sessionEnd = NOW.plus(Duration.ofHours(2));
+        RefreshToken old = new RefreshToken(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "hash",
+                NOW.plus(Duration.ofHours(1)), sessionEnd, NOW.minus(Duration.ofDays(6)));
+        when(repository.findByTokenHashForUpdate(anyString())).thenReturn(Optional.of(old));
+
+        assertThat(service.rotate("old-raw-token")).isPresent();
+
+        ArgumentCaptor<RefreshToken> saved = ArgumentCaptor.forClass(RefreshToken.class);
+        verify(repository).save(saved.capture());
+        assertThat(saved.getValue().getSessionExpiresAt()).isEqualTo(sessionEnd);
+        assertThat(saved.getValue().getExpiresAt()).isEqualTo(sessionEnd);
+    }
+
+    @Test
+    void rotate_TokenOfAnEndedSession_IsEmpty() {
+        RefreshToken old = new RefreshToken(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "hash",
+                NOW.plus(Duration.ofHours(1)), NOW, NOW.minus(Duration.ofDays(7)));
+        when(repository.findByTokenHashForUpdate(anyString())).thenReturn(Optional.of(old));
+
+        assertThat(service.rotate("old-raw-token")).isEmpty();
+        verify(repository, never()).save(any());
     }
 
     @Test
@@ -151,7 +179,7 @@ class RefreshTokenServiceTest {
 
     private static RefreshToken tokenExpiringAt(Instant expiresAt) {
         return new RefreshToken(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "hash",
-                expiresAt, NOW.minus(Duration.ofHours(1)));
+                expiresAt, NOW.plusMillis(SESSION_MAX_MS), NOW.minus(Duration.ofHours(1)));
     }
 
     private static final class MutableClock extends Clock {
