@@ -45,8 +45,10 @@ spec:
               value: "1"
             - name: KAFKA_TRANSACTION_STATE_LOG_MIN_ISR
               value: "1"
+            # A subdirectory of the volume: Kafka takes every directory in a log dir for a partition
+            # and refuses to start on the lost+found a fresh volume often holds.
             - name: KAFKA_LOG_DIRS
-              value: "/tmp/kraft-combined-logs"
+              value: "/tmp/kraft-combined-logs/data"
           resources:
             requests:
               memory: "512Mi"
