@@ -48,9 +48,28 @@ class KafkaErrorHandlingTest extends AbstractIntegrationTest {
         assertDeadLettered(KafkaTopics.OTA_UPDATE_STATUS);
     }
 
+    /**
+     * Well-formed, but for an update that doesn't exist (e.g. deleted with its vehicle): retrying
+     * can't help, and each retry holds up the rest of the partition. It goes straight to the DLT,
+     * well before the retry window (10 s by default) would have run out.
+     */
+    @Test
+    void progressForAnUnknownUpdateIsDeadLetteredWithoutRetrying() throws Exception {
+        String key = UUID.randomUUID().toString();
+        String event = """
+                {"updateStatusId":"%s","vehicleId":"%s","campaignId":"%s","status":"DOWNLOADING",
+                 "progressPercent":10,"errorMessage":null,"timestamp":"2026-12-05T10:00:00Z"}
+                """.formatted(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+
+        assertDeadLettered(KafkaTopics.OTA_UPDATE_STATUS, key, event, Duration.ofSeconds(5));
+    }
+
     private void assertDeadLettered(String topic) throws Exception {
         String key = UUID.randomUUID().toString();
-        String poison = "{this is not json " + key;
+        assertDeadLettered(topic, key, "{this is not json " + key, Duration.ofSeconds(30));
+    }
+
+    private void assertDeadLettered(String topic, String key, String poison, Duration within) throws Exception {
         double deadLetteredBefore = deadLettered(topic);
         kafkaTemplate.send(topic, key, poison).get();
 
@@ -61,7 +80,7 @@ class KafkaErrorHandlingTest extends AbstractIntegrationTest {
             consumer.subscribe(List.of(KafkaTopics.deadLetter(topic)));
 
             List<ConsumerRecord<String, String>> received = new ArrayList<>();
-            await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+            await().atMost(within).untilAsserted(() -> {
                 KafkaTestUtils.getRecords(consumer, Duration.ofMillis(500)).forEach(received::add);
                 assertThat(received).anySatisfy(record -> {
                     assertThat(record.key()).isEqualTo(key);
