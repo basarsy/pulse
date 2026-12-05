@@ -15,6 +15,7 @@ public record RegisterRequest(
 
         @NotBlank(message = "Password is required")
         @Size(min = 8, max = 72, message = "Password must be 8 to 72 characters")
+        @MaxUtf8Bytes(value = 72, message = "Password is too long: accented letters and symbols count as more than one character")
         String password,
 
         @NotBlank(message = "Full name is required")
