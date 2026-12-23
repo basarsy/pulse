@@ -153,7 +153,7 @@ class DtoJsonContractTest {
     void vehicleCommandEvent_roundTrips() throws Exception {
         assertRoundTrip(VehicleCommandEvent.class, """
                 {"commandId":"00000000-0000-0000-0000-000000000001","vehicleId":"00000000-0000-0000-0000-000000000002",
-                 "type":"UNLOCK","issuedAt":"2026-01-02T03:04:05Z","idempotencyKey":"key-4"}
+                 "type":"UNLOCK","issuedAt":"2026-01-02T03:04:05Z","expiresAt":"2026-01-02T03:05:05Z","idempotencyKey":"key-4"}
                 """);
     }
 

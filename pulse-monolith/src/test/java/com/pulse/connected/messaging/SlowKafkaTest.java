@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.modulith.events.core.EventPublicationRegistry;
 import org.springframework.modulith.events.core.Staleness;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -68,6 +69,9 @@ class SlowKafkaTest extends AbstractIntegrationTest {
 
     @Autowired
     private RetryRegistry retries;
+
+    @Autowired
+    private KafkaTemplate<String, String> kafkaTemplate;
 
     /** Other cached test contexts run the same job on this database; keep them off these rows. */
     @BeforeEach
@@ -149,6 +153,16 @@ class SlowKafkaTest extends AbstractIntegrationTest {
 
         assertThat(retryable.test(CallNotPermittedException.createCallNotPermittedException(CircuitBreaker.ofDefaults("kafka")))).isFalse();
         assertThat(retryable.test(new KafkaPublishException("Kafka is down", null))).isTrue();
+    }
+
+    // The producers wait 10 s and then count a send as failed; a client still trying after that could
+    // deliver a command long after the user was told it timed out.
+    @Test
+    void kafkaClientGivesUpBeforeTheProducersDo() {
+        var client = kafkaTemplate.getProducerFactory().getConfigurationProperties();
+
+        assertThat(Long.parseLong(client.get("delivery.timeout.ms").toString())).isLessThan(10_000);
+        assertThat(Long.parseLong(client.get("max.block.ms").toString())).isLessThan(10_000);
     }
 
     private void resubmit() {

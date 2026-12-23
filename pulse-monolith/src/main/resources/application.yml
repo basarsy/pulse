@@ -66,9 +66,12 @@ spring:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
       properties:
-        # How long send() itself may block when Kafka is unreachable. The default, 60s, is far more
-        # than the 10s the producers then wait for the result.
-        max.block.ms: 10000
+        # The client's defaults block send() for 60s when Kafka is unreachable, then keep trying in the
+        # background for 2 minutes. The producers wait 10s for a result and count the send as failed;
+        # it must be over by then, or the message could still go out long afterwards.
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 9000
 
 server:
   port: 8080
@@ -123,7 +126,10 @@ resilience4j:
         sliding-window-type: COUNT_BASED
         sliding-window-size: 10
         failure-rate-threshold: 50
-        wait-duration-in-open-state: 30s
+        # Then a few trial sends go through, without waiting for a call (OutboxMaintenance reads the
+        # state). Short, so that a command survives a brief outage within its 60s.
+        wait-duration-in-open-state: 10s
+        automatic-transition-from-open-to-half-open-enabled: true
         permitted-number-of-calls-in-half-open-state: 3
         minimum-number-of-calls: 5
   retry:

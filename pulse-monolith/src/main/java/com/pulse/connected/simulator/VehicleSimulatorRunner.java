@@ -25,8 +25,13 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
+import java.util.Set;
+import java.util.UUID;
 
 @Component
 @ConditionalOnProperty(name = "pulse.simulator.enabled", havingValue = "true", matchIfMissing = false)
@@ -38,6 +43,14 @@ public class VehicleSimulatorRunner {
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final ObjectMapper objectMapper;
     private final Random random = new Random();
+
+    /** The last commands executed: delivery is at least once, so the same command can arrive again. */
+    private final Set<UUID> executedCommands = Collections.newSetFromMap(Collections.synchronizedMap(new LinkedHashMap<>() {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<UUID, Boolean> eldest) {
+            return size() > 1000;
+        }
+    }));
 
     private final double commandFailureRate;
     private final double otaFailureRate;
@@ -92,6 +105,15 @@ public class VehicleSimulatorRunner {
             VehicleCommandEvent event = objectMapper.readValue(message, VehicleCommandEvent.class);
             log.info("Simulator [Vehicle {}] received command [{}] type [{}]",
                     event.vehicleId(), event.commandId(), event.type());
+            if (event.isExpired(Instant.now())) {
+                log.warn("Simulator [Vehicle {}] ignored command [{}]: it expired at {}",
+                        event.vehicleId(), event.commandId(), event.expiresAt());
+                return;
+            }
+            if (!executedCommands.add(event.commandId())) {
+                log.info("Simulator [Vehicle {}] ignored command [{}]: already executed", event.vehicleId(), event.commandId());
+                return;
+            }
 
             // Simulate cellular latency
             int delayMs = minLatencyMs + random.nextInt(latencyJitterMs + 1);

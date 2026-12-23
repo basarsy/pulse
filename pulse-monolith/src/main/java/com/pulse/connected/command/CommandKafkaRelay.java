@@ -9,6 +9,8 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
 
+import java.time.Instant;
+
 /**
  * Outbox relay for commands. {@link CommandService} publishes a {@link VehicleCommandEvent} inside
  * its transaction; Spring Modulith persists the publication in the same transaction and invokes
@@ -18,8 +20,8 @@ import org.springframework.transaction.event.TransactionalEventListener;
  *
  * <p>A resubmission can come long after the command was issued, e.g. once Kafka recovers from an
  * outage. By then the command may have been cancelled or timed out, and the user has seen it end.
- * So the relay sends only a command that is still {@code SENT}; anything else completes the
- * publication without reaching the vehicle.
+ * So the relay sends only a command that is still {@code SENT} and has not expired (the timeout job
+ * may not have marked it yet); anything else completes the publication without reaching the vehicle.
  *
  * <p>Not an {@code @ApplicationModuleListener}: that runs in a transaction, which would hold a
  * database connection for as long as Kafka takes to answer.
@@ -46,6 +48,11 @@ class CommandKafkaRelay {
         if (status != CommandStatus.SENT) {
             log.warn("Not sending command [{}] to vehicle [{}]: it is {} now", event.commandId(), event.vehicleId(),
                     status == null ? "gone" : status);
+            return;
+        }
+        if (event.isExpired(Instant.now())) {
+            log.warn("Not sending command [{}] to vehicle [{}]: it expired at {}", event.commandId(), event.vehicleId(),
+                    event.expiresAt());
             return;
         }
         producer.dispatchCommand(event);

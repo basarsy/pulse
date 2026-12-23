@@ -122,10 +122,13 @@ class CommandServiceTest {
 
         assertThat(response).isNotNull();
         assertThat(response.type()).isEqualTo(CommandType.LOCK);
-        verify(eventPublisher).publishEvent(any(VehicleCommandEvent.class));
         verify(webSocketService).notifyCommandStatusChange(eq(onlineVehicle.getId()), any());
         assertThat(pendingCommand.getStatus()).isEqualTo(CommandStatus.SENT);
         assertThat(pendingCommand.getSentAt()).isNotNull();
+        // The vehicle must refuse the command from the moment it times out here.
+        org.mockito.ArgumentCaptor<VehicleCommandEvent> event = org.mockito.ArgumentCaptor.forClass(VehicleCommandEvent.class);
+        verify(eventPublisher).publishEvent(event.capture());
+        assertThat(event.getValue().expiresAt()).isEqualTo(pendingCommand.getSentAt().plusSeconds(60));
     }
 
     @Test

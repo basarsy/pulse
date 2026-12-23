@@ -98,7 +98,7 @@ sequenceDiagram
     B->>A: POST /api/v1/vehicles/{id}/commands
     A->>DB: one transaction: command row + outbox row (online vehicle, offline ones wait in PENDING)
     A-->>B: 202 Accepted
-    A->>K: after commit: vehicle.commands (retried until delivered)
+    A->>K: after commit: vehicle.commands (retried until delivered or expired)
     K->>V: command
     V->>K: vehicle.command-results
     K->>C: result (retried with backoff, then to the dead-letter topic)
@@ -113,15 +113,18 @@ sequenceDiagram
 - **Problem:** a command is saved in Postgres and sent to Kafka. Sending inside the transaction can send a command whose transaction then rolls back. Sending after the commit loses the command if Kafka is down at that moment.
 - **Decision:**
   - The service publishes an event inside its transaction. Spring Modulith stores it in the `event_publication` table in that same transaction, and a listener sends it to Kafka only after the commit.
-  - A scheduled job resubmits failed publications after a minute and purges completed ones after 7 days. Delivery is therefore at least once.
+  - A scheduled job resubmits failed publications every 10 seconds, except while the Kafka circuit breaker is open, and purges completed ones after 7 days. Delivery is therefore at least once.
   - Sends run on 4 threads of their own and hold no database connection while they wait for Kafka. Before, each ran on a new thread inside a transaction, so starting a rollout while Kafka hung took all 10 connections and the API stopped answering.
   - Only failed publications are resubmitted, since others may still be waiting for a thread. One that nobody finished within 5 minutes, because its pod stopped, counts as failed too.
+  - A command carries `expiresAt`, 60 seconds after it was sent, when it times out for the user. The relay doesn't send it after that, and the vehicle must not execute it: a message can wait in Kafka, so checking on the server isn't enough. The vehicle must also ignore a command id it has already executed, since a send that seemed to fail can still have arrived. The simulator follows both rules.
+  - The Kafka client gives up on a send after 9 seconds. By default it keeps trying in the background for 2 minutes, after the producer has counted the send as failed.
   - Incoming messages are retried with exponential backoff. Malformed ones go straight to `<topic>.DLT`, so no message is dropped silently.
 - **Why not Kafka transactions:** they make Kafka writes atomic with each other, not with the Postgres write.
 - **Proof:**
   - [`KafkaRoundTripTest`](pulse-monolith/src/test/java/com/pulse/connected/KafkaRoundTripTest.java) drives commands and a two-stage rollout through Kafka and the vehicle simulator, then checks that the outbox drains.
   - [`KafkaErrorHandlingTest`](pulse-monolith/src/test/java/com/pulse/connected/KafkaErrorHandlingTest.java) checks that malformed results land in the dead-letter topic.
   - [`SlowKafkaTest`](pulse-monolith/src/test/java/com/pulse/connected/messaging/SlowKafkaTest.java) blocks 30 sends at once: no database connection is held, and each message is sent once. Messages left behind by a stopped pod are sent.
+  - [`CommandKafkaRelayTest`](pulse-monolith/src/test/java/com/pulse/connected/command/CommandKafkaRelayTest.java) and [`VehicleSimulatorRunnerTest`](pulse-monolith/src/test/java/com/pulse/connected/simulator/VehicleSimulatorRunnerTest.java): an expired command is neither sent nor executed, and one delivered twice is executed once.
 
 ### 2. The database enforces idempotency keys
 
