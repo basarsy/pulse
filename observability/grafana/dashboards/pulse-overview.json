@@ -20,7 +20,7 @@
       "description": "Commands / OTA instructions recorded but not yet delivered to Kafka. Should return to 0 within seconds.",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "gridPos": { "h": 5, "w": 6, "x": 0, "y": 1 },
-      "targets": [{ "refId": "A", "expr": "sum(pulse_outbox_incomplete)" }],
+      "targets": [{ "refId": "A", "expr": "max(pulse_outbox_incomplete)" }],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
@@ -109,7 +109,7 @@
       "id": 8, "type": "stat", "title": "Active rollouts",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "gridPos": { "h": 7, "w": 4, "x": 0, "y": 16 },
-      "targets": [{ "refId": "A", "expr": "sum(pulse_rollout_campaigns_active)" }],
+      "targets": [{ "refId": "A", "expr": "max(pulse_rollout_campaigns_active)" }],
       "fieldConfig": { "defaults": { "unit": "short", "thresholds": { "mode": "absolute", "steps": [ { "color": "blue", "value": null } ] } }, "overrides": [] },
       "options": { "colorMode": "value", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } }
     },
