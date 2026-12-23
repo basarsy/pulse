@@ -114,11 +114,14 @@ sequenceDiagram
 - **Decision:**
   - The service publishes an event inside its transaction. Spring Modulith stores it in the `event_publication` table in that same transaction, and a listener sends it to Kafka only after the commit.
   - A scheduled job resubmits failed publications after a minute and purges completed ones after 7 days. Delivery is therefore at least once.
+  - Sends run on 4 threads of their own and hold no database connection while they wait for Kafka. Before, each ran on a new thread inside a transaction, so starting a rollout while Kafka hung took all 10 connections and the API stopped answering.
+  - Only failed publications are resubmitted, since others may still be waiting for a thread. One that nobody finished within 5 minutes, because its pod stopped, counts as failed too.
   - Incoming messages are retried with exponential backoff. Malformed ones go straight to `<topic>.DLT`, so no message is dropped silently.
 - **Why not Kafka transactions:** they make Kafka writes atomic with each other, not with the Postgres write.
 - **Proof:**
   - [`KafkaRoundTripTest`](pulse-monolith/src/test/java/com/pulse/connected/KafkaRoundTripTest.java) drives commands and a two-stage rollout through Kafka and the vehicle simulator, then checks that the outbox drains.
   - [`KafkaErrorHandlingTest`](pulse-monolith/src/test/java/com/pulse/connected/KafkaErrorHandlingTest.java) checks that malformed results land in the dead-letter topic.
+  - [`SlowKafkaTest`](pulse-monolith/src/test/java/com/pulse/connected/messaging/SlowKafkaTest.java) blocks 30 sends at once: no database connection is held, and each message is sent once. Messages left behind by a stopped pod are sent.
 
 ### 2. The database enforces idempotency keys
 
