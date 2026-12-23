@@ -194,6 +194,28 @@ class LiveUpdatesWebSocketTest extends AbstractIntegrationTest {
         assertThat(status.getCode()).isEqualTo(4001);
     }
 
+    // Without heartbeats a quiet connection carries nothing, and nginx closes it after 60 s.
+    @Test
+    void quietConnectionGetsHeartbeats_AndTheBrowserNeedNotSendAny() throws Exception {
+        BlockingQueue<String> frames = new LinkedBlockingQueue<>();
+        WebSocketSession socket = new StandardWebSocketClient().execute(new TextWebSocketHandler() {
+            @Override
+            protected void handleTextMessage(WebSocketSession session, TextMessage message) {
+                frames.add(message.getPayload());
+            }
+        }, "ws://localhost:{port}/ws-pulse/websocket", port).get(10, TimeUnit.SECONDS);
+        try {
+            // The dashboard's client offers the same: it can send and wants to receive every 10 s.
+            socket.sendMessage(new TextMessage("CONNECT\naccept-version:1.2\nheart-beat:10000,10000\nAuthorization:Bearer "
+                    + registerAndGetToken("ws-heartbeat") + "\n\n\0"));
+
+            assertThat(frames.poll(10, TimeUnit.SECONDS)).startsWith("CONNECTED").contains("heart-beat:10000,0");
+            assertThat(frames.poll(25, TimeUnit.SECONDS)).isEqualTo("\n");
+        } finally {
+            socket.close();
+        }
+    }
+
     private StompSession connect(String accessToken) throws Exception {
         WebSocketStompClient client = new WebSocketStompClient(new StandardWebSocketClient());
         client.setMessageConverter(new JacksonJsonMessageConverter());

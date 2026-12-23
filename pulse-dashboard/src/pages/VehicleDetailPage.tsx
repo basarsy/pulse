@@ -38,7 +38,7 @@ function CommandsTab({ vehicleId }: { vehicleId: string }) {
 
   // Live status changes (PENDING → SENT → COMPLETED …) pushed by the server.
   useTopic<Command>(`/topic/vehicles/${vehicleId}/commands`, command =>
-    commands.setData(list => upsertById(list, command)));
+    commands.setData(list => upsertById(list, command)), commands.reload);
 
   const issue = async (type: CommandType) => {
     setSending(type);
@@ -136,7 +136,7 @@ function TelemetryTab({ vehicleId }: { vehicleId: string }) {
 function UpdatesTab({ vehicleId }: { vehicleId: string }) {
   const updates = useAsync<VehicleUpdate[]>(() => vehicleApi.updates(vehicleId), [vehicleId], { merge: mergeLoaded });
   useTopic<VehicleUpdate>(`/topic/vehicles/${vehicleId}/update-status`, update =>
-    updates.setData(list => upsertById(list, update)));
+    updates.setData(list => upsertById(list, update)), updates.reload);
 
   return (
     <Panel title="Software updates" flush>

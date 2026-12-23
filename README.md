@@ -165,16 +165,19 @@ sequenceDiagram
 
 ### 5. Live updates reach every pod, and only after the commit
 
-- **Problem:** two separate bugs.
+- **Problem:** four separate bugs.
   - Each pod's STOMP broker is in memory, so an update reached only the browsers connected to the pod that handled the Kafka event.
   - Spring sends to each browser through a thread pool, so even on a single pod two updates could arrive swapped. A command could then show `SENT` after it was already `ACKNOWLEDGED`.
   - Updates were sent inside the database transaction, so if it rolled back, a browser had already seen a state that was never saved.
+  - A quiet connection carried nothing, so nginx closed it after 60 seconds. The dashboard reconnected but didn't load what it had missed, so a command could show `SENT` until the page was reloaded.
 - **Decision:**
   - Every pod publishes its updates to a Redis channel, and delivers the other pods' updates to its own browsers one at a time.
   - Sending to Redis happens on a background thread with a bounded queue. If Redis is down or slow, updates for other pods are dropped and counted in `pulse.live.updates.forward.failed`, and the code that publishes them never waits for Redis.
   - Updates published inside a transaction are held until it commits, then sent in publish order; if it rolls back, nothing is sent. A failed send is logged and the rest still go.
   - The broker is set to preserve publish order. Order holds within one transaction and one thread. Two transactions that commit a few milliseconds apart on different threads (for example two vehicles reporting progress for one campaign) or on different pods can reach a browser in either order. Versions on every update ([design decision 6](#6-live-updates-carry-the-version-of-the-state-they-show)) let the dashboard drop the stale one.
   - The app starts even when Redis is down, and subscribes once Redis is back.
+  - The server sends a heartbeat every 10 seconds, on its own thread. It asks for none back: browsers slow timers in hidden tabs to about one a minute, so the server would drop those tabs.
+  - Each time the connection comes up, pages with live updates reload what they show. Notifications for events missed meanwhile are not shown.
 - **Ruled out:**
   - A STOMP relay to RabbitMQ: a new broker for one feature.
   - A Kafka topic that every instance reads: a consumer group per instance, and stale groups to clean up.
@@ -184,7 +187,7 @@ sequenceDiagram
   - 5000 updates on a single instance arrive in order;
   - an instance starts without Redis.
 
-  [`LiveUpdatesWebSocketTest`](pulse-monolith/src/test/java/com/pulse/connected/LiveUpdatesWebSocketTest.java) shows with a real STOMP client that an update published in a transaction that rolls back never reaches the browser.
+  [`LiveUpdatesWebSocketTest`](pulse-monolith/src/test/java/com/pulse/connected/LiveUpdatesWebSocketTest.java) shows with a real STOMP client that an update published in a transaction that rolls back never reaches the browser, and that a quiet connection gets heartbeats. [`RolloutDetailPage.test.tsx`](pulse-dashboard/src/pages/RolloutDetailPage.test.tsx) shows that a rollout that changed while the connection was down is current after a reconnect.
 
 ### 6. Live updates carry the version of the state they show
 
