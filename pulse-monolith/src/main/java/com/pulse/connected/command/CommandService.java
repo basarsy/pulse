@@ -317,6 +317,7 @@ public class CommandService {
                 command.getVehicle().getId(),
                 command.getType(),
                 command.getRequestedAt(),
+                command.getSentAt().plus(timeouts.executionTimeout()),
                 command.getIdempotencyKey());
 
         // Recorded in the outbox with this transaction; sent to Kafka after commit (CommandKafkaRelay).

@@ -34,7 +34,7 @@ class CommandKafkaRelayTest {
     @BeforeEach
     void setUp() {
         relay = new CommandKafkaRelay(producer, commandRepository);
-        event = new VehicleCommandEvent(UUID.randomUUID(), UUID.randomUUID(), CommandType.UNLOCK, Instant.now(), null);
+        event = unlockExpiring(Instant.now().plusSeconds(60));
     }
 
     @Test
@@ -57,6 +57,17 @@ class CommandKafkaRelayTest {
         verify(producer, never()).dispatchCommand(event);
     }
 
+    // The timeout job runs every 30 s, so an expired command can still be SENT.
+    @Test
+    void skipsExpiredCommandThatIsNotMarkedTimedOutYet() {
+        VehicleCommandEvent expired = unlockExpiring(Instant.now().minusMillis(1));
+        when(commandRepository.findById(expired.commandId())).thenReturn(Optional.of(commandIn(CommandStatus.SENT)));
+
+        relay.on(expired);
+
+        verify(producer, never()).dispatchCommand(expired);
+    }
+
     @Test
     void skipsCommandThatNoLongerExists() {
         when(commandRepository.findById(event.commandId())).thenReturn(Optional.empty());
@@ -64,6 +75,10 @@ class CommandKafkaRelayTest {
         relay.on(event);
 
         verify(producer, never()).dispatchCommand(event);
+    }
+
+    private static VehicleCommandEvent unlockExpiring(Instant expiresAt) {
+        return new VehicleCommandEvent(UUID.randomUUID(), UUID.randomUUID(), CommandType.UNLOCK, Instant.now(), expiresAt, null);
     }
 
     private static RemoteCommand commandIn(CommandStatus status) {
