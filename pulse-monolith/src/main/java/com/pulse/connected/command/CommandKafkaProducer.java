@@ -14,6 +14,7 @@ import org.springframework.kafka.support.SendResult;
 import org.springframework.stereotype.Service;
 
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
 /**
  * Publishes commands to vehicles. Sends are synchronous and failures are thrown, so a failed
@@ -33,9 +34,16 @@ public class CommandKafkaProducer {
         this.objectMapper = objectMapper;
     }
 
+    /**
+     * Sends the command unless {@code stillWanted} says no. That is asked again before each retry:
+     * the attempts can take half a minute, and the user may have sent the opposite command meanwhile.
+     */
     @CircuitBreaker(name = "kafkaCircuitBreaker")
     @Retry(name = "kafkaRetry")
-    public void dispatchCommand(VehicleCommandEvent event) {
+    public void dispatchCommand(VehicleCommandEvent event, BooleanSupplier stillWanted) {
+        if (!stillWanted.getAsBoolean()) {
+            return;
+        }
         try {
             String payload = objectMapper.writeValueAsString(event);
             SendResult<String, String> result = kafkaTemplate

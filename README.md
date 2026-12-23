@@ -117,11 +117,13 @@ sequenceDiagram
   - Sends run on 4 threads of their own and hold no database connection while they wait for Kafka. Before, each ran on a new thread inside a transaction, so starting a rollout while Kafka hung took all 10 connections and the API stopped answering.
   - Only failed publications are resubmitted, since others may still be waiting for a thread. One that nobody finished within 5 minutes, because its pod stopped, counts as failed too.
   - A command carries `expiresAt`, 60 seconds after it was sent, when it times out for the user. The relay doesn't send it after that, and the vehicle must not execute it: a message can wait in Kafka, so checking on the server isn't enough. The vehicle must also ignore a command id it has already executed, since a send that seemed to fail can still have arrived. The simulator follows both rules.
+  - Before every attempt, a `LOCK` is checked for a newer `UNLOCK` sent to the same vehicle, and the other way round. If there is one, the older command is cancelled ("Replaced by a newer UNLOCK command") instead of arriving last and undoing it. Instructions of an aborted rollout aren't sent either.
   - The Kafka client gives up on a send after 9 seconds. By default it keeps trying in the background for 2 minutes, after the producer has counted the send as failed.
   - Incoming messages are retried with exponential backoff. Malformed ones go straight to `<topic>.DLT`, so no message is dropped silently.
 - **Why not Kafka transactions:** they make Kafka writes atomic with each other, not with the Postgres write.
 - **Proof:**
   - [`KafkaRoundTripTest`](pulse-monolith/src/test/java/com/pulse/connected/KafkaRoundTripTest.java) drives commands and a two-stage rollout through Kafka and the vehicle simulator, then checks that the outbox drains.
+  - [`ReplacedCommandTest`](pulse-monolith/src/test/java/com/pulse/connected/command/ReplacedCommandTest.java) checks which newer commands replace an older one.
   - [`KafkaErrorHandlingTest`](pulse-monolith/src/test/java/com/pulse/connected/KafkaErrorHandlingTest.java) checks that malformed results land in the dead-letter topic.
   - [`SlowKafkaTest`](pulse-monolith/src/test/java/com/pulse/connected/messaging/SlowKafkaTest.java) blocks 30 sends at once: no database connection is held, and each message is sent once. Messages left behind by a stopped pod are sent.
   - [`CommandKafkaRelayTest`](pulse-monolith/src/test/java/com/pulse/connected/command/CommandKafkaRelayTest.java) and [`VehicleSimulatorRunnerTest`](pulse-monolith/src/test/java/com/pulse/connected/simulator/VehicleSimulatorRunnerTest.java): an expired command is neither sent nor executed, and one delivered twice is executed once.

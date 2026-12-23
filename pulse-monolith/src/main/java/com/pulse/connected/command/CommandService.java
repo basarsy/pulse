@@ -32,6 +32,7 @@ import java.util.stream.Collectors;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import com.pulse.connected.common.AuditLogService;
+import com.pulse.connected.domain.CommandType;
 
 @Service
 public class CommandService {
@@ -156,7 +157,11 @@ public class CommandService {
     }
 
     @Transactional
-    public void processCommandResult(UUID commandId, UUID vehicleId, CommandStatus resultStatus, String resultMessage) {
+    public void processCommandResult(UUID commandId, UUID vehicleId, CommandStatus resultStatus, String reportedMessage) {
+        // Vehicles may report long logs; one that didn't fit the column would fail the save, so the
+        // result would be lost and the command later time out instead.
+        String resultMessage = reportedMessage == null ? null
+                : reportedMessage.substring(0, Math.min(reportedMessage.length(), RemoteCommand.RESULT_MESSAGE_MAX_LENGTH));
         Optional<RemoteCommand> commandOpt = commandRepository.findById(commandId);
         if (commandOpt.isEmpty()) {
             log.warn("Result received for non-existent command ID: {}", commandId);
@@ -240,6 +245,35 @@ public class CommandService {
         CommandResponse response = mapToResponse(saved);
         webSocketService.notifyCommandStatusChange(command.getVehicle().getId(), response);
         return response;
+    }
+
+    /**
+     * Cancels a command that is about to be sent (again) if its opposite was sent to the vehicle after
+     * it was requested ({@code LOCK} and {@code UNLOCK}). Returns whether it was replaced. A newer
+     * command that failed, was cancelled or is still queued doesn't replace it. As with a cancel by
+     * the user, the vehicle may have run it already: an earlier send that seemed to fail can arrive.
+     */
+    @Transactional
+    public boolean cancelIfReplaced(UUID commandId) {
+        RemoteCommand command = findCommand(commandId);
+        CommandType opposite = command.getType().opposite().orElse(null);
+        if (command.getStatus() != CommandStatus.SENT || opposite == null
+                || !commandRepository.existsByVehicleIdAndTypeAndStatusInAndRequestedAtAfter(command.getVehicle().getId(), opposite,
+                        List.of(CommandStatus.SENT, CommandStatus.ACKNOWLEDGED, CommandStatus.COMPLETED), command.getRequestedAt())) {
+            return false;
+        }
+
+        log.warn("Not sending command [{}] to vehicle [{}]: a newer {} replaced it", commandId, command.getVehicle().getId(), opposite);
+        command.setStatus(CommandStatus.CANCELLED);
+        command.setResolvedAt(Instant.now());
+        command.setResultMessage("Replaced by a newer " + opposite + " command");
+
+        RemoteCommand saved = commandRepository.saveAndFlush(command);
+        meterRegistry.counter("pulse.commands.cancelled").increment();
+        auditLogService.log(command.getIssuedBy().getId(), "COMMAND_REPLACED", "RemoteCommand", commandId.toString(),
+                Map.of("replacedBy", opposite.name()));
+        webSocketService.notifyCommandStatusChange(command.getVehicle().getId(), mapToResponse(saved));
+        return true;
     }
 
     @Transactional(readOnly = true)

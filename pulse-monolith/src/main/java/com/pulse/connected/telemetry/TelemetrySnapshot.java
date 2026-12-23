@@ -10,7 +10,6 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -27,8 +26,8 @@ public class TelemetrySnapshot {
     @JoinColumn(name = "vehicle_id")
     private Vehicle vehicle;
 
-    @CreationTimestamp
-    @Column(name = "recorded_at")
+    /** When the vehicle took the reading, not when it was saved. */
+    @Column(name = "recorded_at", nullable = false)
     private Instant recordedAt;
 
     @Column(name = "battery_or_fuel_level")

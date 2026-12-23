@@ -5,6 +5,7 @@ import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 import java.util.List;
 import java.util.UUID;
@@ -14,6 +15,7 @@ public record CreateCampaignRequest(
         UUID softwareVersionId,
 
         @NotBlank(message = "Target model is required")
+        @Size(max = 100, message = "Target model must be at most 100 characters")
         String targetModel,
 
         @DecimalMin(value = "0", message = "must be between 0 and 100")

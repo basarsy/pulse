@@ -22,6 +22,8 @@ import java.time.Instant;
  * outage. By then the command may have been cancelled or timed out, and the user has seen it end.
  * So the relay sends only a command that is still {@code SENT} and has not expired (the timeout job
  * may not have marked it yet); anything else completes the publication without reaching the vehicle.
+ * Nor does it send a {@code LOCK} after a newer {@code UNLOCK}, or the other way round: the retried
+ * command would arrive last and undo what the user asked for last.
  *
  * <p>Not an {@code @ApplicationModuleListener}: that runs in a transaction, which would hold a
  * database connection for as long as Kafka takes to answer.
@@ -33,28 +35,34 @@ class CommandKafkaRelay {
 
     private final CommandKafkaProducer producer;
     private final RemoteCommandRepository commandRepository;
+    private final CommandService commandService;
 
-    CommandKafkaRelay(CommandKafkaProducer producer, RemoteCommandRepository commandRepository) {
+    CommandKafkaRelay(CommandKafkaProducer producer, RemoteCommandRepository commandRepository, CommandService commandService) {
         this.producer = producer;
         this.commandRepository = commandRepository;
+        this.commandService = commandService;
     }
 
     @Async(AsyncConfig.KAFKA_SENDS)
     @TransactionalEventListener
     void on(VehicleCommandEvent event) {
+        producer.dispatchCommand(event, () -> isStillWanted(event));
+    }
+
+    private boolean isStillWanted(VehicleCommandEvent event) {
         CommandStatus status = commandRepository.findById(event.commandId())
                 .map(RemoteCommand::getStatus)
                 .orElse(null);
         if (status != CommandStatus.SENT) {
             log.warn("Not sending command [{}] to vehicle [{}]: it is {} now", event.commandId(), event.vehicleId(),
                     status == null ? "gone" : status);
-            return;
+            return false;
         }
         if (event.isExpired(Instant.now())) {
             log.warn("Not sending command [{}] to vehicle [{}]: it expired at {}", event.commandId(), event.vehicleId(),
                     event.expiresAt());
-            return;
+            return false;
         }
-        producer.dispatchCommand(event);
+        return !commandService.cancelIfReplaced(event.commandId());
     }
 }

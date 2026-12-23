@@ -439,6 +439,19 @@ class CommandServiceTest {
         assertThat(meterRegistry.counter("pulse.commands.completed").count()).isEqualTo(1.0);
     }
 
+    // A longer message didn't fit the column, so saving failed and the command timed out instead.
+    @Test
+    void processCommandResult_LongMessage_IsCutToTheColumn() {
+        RemoteCommand command = commandFor(onlineVehicle, CommandStatus.ACKNOWLEDGED);
+        when(commandRepository.findById(command.getId())).thenReturn(Optional.of(command));
+        when(commandRepository.saveAndFlush(command)).thenReturn(command);
+
+        commandService.processCommandResult(command.getId(), onlineVehicle.getId(), CommandStatus.FAILED, "x".repeat(501));
+
+        assertThat(command.getStatus()).isEqualTo(CommandStatus.FAILED);
+        assertThat(command.getResultMessage()).isEqualTo("x".repeat(500));
+    }
+
     private RemoteCommand pendingCommandFor(Vehicle vehicle) {
         return commandFor(vehicle, CommandStatus.PENDING);
     }

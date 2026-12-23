@@ -8,14 +8,17 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 
-import static org.mockito.Mockito.never;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -28,12 +31,15 @@ class CommandKafkaRelayTest {
     @Mock
     private RemoteCommandRepository commandRepository;
 
+    @Mock
+    private CommandService commandService;
+
     private CommandKafkaRelay relay;
     private VehicleCommandEvent event;
 
     @BeforeEach
     void setUp() {
-        relay = new CommandKafkaRelay(producer, commandRepository);
+        relay = new CommandKafkaRelay(producer, commandRepository, commandService);
         event = unlockExpiring(Instant.now().plusSeconds(60));
     }
 
@@ -41,9 +47,7 @@ class CommandKafkaRelayTest {
     void sendsCommandThatIsStillWaitingToBeSent() {
         when(commandRepository.findById(event.commandId())).thenReturn(Optional.of(commandIn(CommandStatus.SENT)));
 
-        relay.on(event);
-
-        verify(producer).dispatchCommand(event);
+        assertThat(relayWouldSend(event)).isTrue();
     }
 
     // A publication retried after a Kafka outage must not deliver a command the user already saw end.
@@ -52,9 +56,7 @@ class CommandKafkaRelayTest {
     void skipsCommandThatMovedOnBeforeItCouldBeSent(CommandStatus status) {
         when(commandRepository.findById(event.commandId())).thenReturn(Optional.of(commandIn(status)));
 
-        relay.on(event);
-
-        verify(producer, never()).dispatchCommand(event);
+        assertThat(relayWouldSend(event)).isFalse();
     }
 
     // The timeout job runs every 30 s, so an expired command can still be SENT.
@@ -63,18 +65,45 @@ class CommandKafkaRelayTest {
         VehicleCommandEvent expired = unlockExpiring(Instant.now().minusMillis(1));
         when(commandRepository.findById(expired.commandId())).thenReturn(Optional.of(commandIn(CommandStatus.SENT)));
 
-        relay.on(expired);
-
-        verify(producer, never()).dispatchCommand(expired);
+        assertThat(relayWouldSend(expired)).isFalse();
     }
 
     @Test
     void skipsCommandThatNoLongerExists() {
         when(commandRepository.findById(event.commandId())).thenReturn(Optional.empty());
 
-        relay.on(event);
+        assertThat(relayWouldSend(event)).isFalse();
+    }
 
-        verify(producer, never()).dispatchCommand(event);
+    @Test
+    void skipsCommandReplacedByItsOpposite() {
+        when(commandRepository.findById(event.commandId())).thenReturn(Optional.of(commandIn(CommandStatus.SENT)));
+        when(commandService.cancelIfReplaced(event.commandId())).thenReturn(true);
+
+        assertThat(relayWouldSend(event)).isFalse();
+    }
+
+    // The attempts of one send can take half a minute, enough for the user to change their mind.
+    @Test
+    void asksAgainBeforeEachRetry() {
+        when(commandRepository.findById(event.commandId())).thenReturn(Optional.of(commandIn(CommandStatus.SENT)));
+        when(commandService.cancelIfReplaced(event.commandId())).thenReturn(false, true);
+
+        BooleanSupplier stillWanted = checkGivenToProducer(event);
+
+        assertThat(stillWanted.getAsBoolean()).isTrue();
+        assertThat(stillWanted.getAsBoolean()).isFalse();
+    }
+
+    private boolean relayWouldSend(VehicleCommandEvent event) {
+        return checkGivenToProducer(event).getAsBoolean();
+    }
+
+    private BooleanSupplier checkGivenToProducer(VehicleCommandEvent event) {
+        relay.on(event);
+        ArgumentCaptor<BooleanSupplier> check = ArgumentCaptor.forClass(BooleanSupplier.class);
+        verify(producer).dispatchCommand(eq(event), check.capture());
+        return check.getValue();
     }
 
     private static VehicleCommandEvent unlockExpiring(Instant expiresAt) {
