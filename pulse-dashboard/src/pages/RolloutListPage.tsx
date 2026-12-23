@@ -120,7 +120,7 @@ function NewRolloutForm({ onCreated }: { onCreated: (c: Campaign) => void }) {
 export default function RolloutListPage() {
   const [showForm, setShowForm] = useState(false);
   const campaigns = useAsync(otaApi.campaigns, [], { merge: mergeLoaded });
-  useTopic<Campaign>('/topic/rollouts/*', campaign => campaigns.setData(list => upsertById(list, campaign)));
+  useTopic<Campaign>('/topic/rollouts/*', campaign => campaigns.setData(list => upsertById(list, campaign)), campaigns.reload);
 
   return (
     <div>

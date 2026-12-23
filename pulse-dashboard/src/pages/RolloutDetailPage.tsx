@@ -45,6 +45,9 @@ export default function RolloutDetailPage() {
   useTopic<Campaign>(`/topic/rollouts/${id}`, update => {
     campaign.setData(shown => newer(shown, update));
     vehicles.reload();
+  }, () => {
+    campaign.reload();
+    vehicles.reload();
   });
 
   const run = async (action: Action) => {
@@ -62,8 +65,11 @@ export default function RolloutDetailPage() {
   };
 
   const c = campaign.data;
-  if (campaign.error) return <p className="error" role="alert">{campaign.error}</p>;
-  if (!c) return <p className="muted">Loading rollout…</p>;
+  if (!c) {
+    return campaign.error
+      ? <p className="error" role="alert">{campaign.error}</p>
+      : <p className="muted">Loading rollout…</p>;
+  }
 
   const rate = failureRate(c);
   const overThreshold = rate > c.failureThresholdPercent;
@@ -90,7 +96,7 @@ export default function RolloutDetailPage() {
           );
         })}
       />
-      {error && <p className="error" role="alert">{error}</p>}
+      {(error || campaign.error) && <p className="error" role="alert">{error || campaign.error}</p>}
 
       <Panel className={styles.progressPanel}>
         <div className={styles.progress}>
