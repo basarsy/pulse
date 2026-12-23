@@ -16,6 +16,9 @@ import java.util.UUID;
         name = "uq_remote_commands_issuer_idempotency_key", columnNames = {"issued_by", "idempotency_key"}))
 public class RemoteCommand {
 
+    /** Length of the result_message column (V1). */
+    static final int RESULT_MESSAGE_MAX_LENGTH = 500;
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
@@ -46,7 +49,7 @@ public class RemoteCommand {
     @Column(name = "resolved_at")
     private Instant resolvedAt;
 
-    @Column(name = "result_message", length = 500)
+    @Column(name = "result_message", length = RESULT_MESSAGE_MAX_LENGTH)
     private String resultMessage;
 
     @Version

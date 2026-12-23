@@ -39,12 +39,16 @@ public class TelemetryService {
         // Only the telemetry columns are written, not the whole row: heartbeats and OTA installs
         // change the same vehicle concurrently, and saving a loaded copy could revert their changes.
         // Server time, not the vehicle's clock: offline detection relies on lastSeenAt.
+        Instant now = Instant.now();
         int updated = vehicleRepository.updateTelemetry(event.vehicleId(), event.batteryOrFuelLevel(),
-                event.odometerKm(), event.lat(), event.lng(), Instant.now());
+                event.odometerKm(), event.lat(), event.lng(), now);
         if (updated == 0) {
             throw new ResourceNotFoundException("Vehicle not found with ID: " + event.vehicleId());
         }
 
+        // The vehicle's time, since a reading can arrive late. Never in the future: from a clock running
+        // ahead it would stay the latest reading until the real time catches up.
+        Instant recordedAt = event.timestamp() == null || event.timestamp().isAfter(now) ? now : event.timestamp();
         TelemetrySnapshot snapshot = TelemetrySnapshot.builder()
                 .vehicle(vehicleRepository.getReferenceById(event.vehicleId()))
                 .batteryOrFuelLevel(event.batteryOrFuelLevel())
@@ -52,11 +56,8 @@ public class TelemetryService {
                 .engineTempC(event.engineTempC())
                 .lat(event.lat())
                 .lng(event.lng())
+                .recordedAt(recordedAt)
                 .build();
-                
-        if (event.timestamp() != null) {
-            snapshot.setRecordedAt(event.timestamp());
-        }
 
         telemetrySnapshotRepository.save(snapshot);
 

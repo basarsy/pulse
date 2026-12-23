@@ -1,6 +1,7 @@
 package com.pulse.connected.command;
 
 import com.pulse.connected.domain.CommandStatus;
+import com.pulse.connected.domain.CommandType;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -35,6 +36,10 @@ public interface RemoteCommandRepository extends JpaRepository<RemoteCommand, UU
               AND c.vehicle.connectivityState = com.pulse.connected.domain.ConnectivityState.ONLINE
             """)
     List<UUID> findOnlineVehicleIdsWithPendingCommands();
+
+    /** Whether the vehicle has a command of {@code type} in one of {@code statuses} requested after {@code requestedAt}. */
+    boolean existsByVehicleIdAndTypeAndStatusInAndRequestedAtAfter(
+            UUID vehicleId, CommandType type, Collection<CommandStatus> statuses, Instant requestedAt);
 
     /** Commands in one of {@code statuses} sent before {@code cutoff} (dispatched commands that timed out). */
     List<RemoteCommand> findAllByStatusInAndSentAtBefore(Collection<CommandStatus> statuses, Instant cutoff);

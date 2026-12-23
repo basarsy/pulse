@@ -121,6 +121,14 @@ class RolloutQueriesTest extends AbstractIntegrationTest {
         assertThat(updateRepository.findVinsOfModel(model.toUpperCase(), PageRequest.of(0, 10))).hasSize(2);
     }
 
+    @Test
+    void campaignStatusOfAnUpdate() {
+        VehicleUpdateStatus update = saveUpdate(saveCampaign(), saveVehicle("A"), 0, UpdateStatus.PENDING);
+
+        assertThat(updateRepository.findCampaignStatusById(update.getId())).contains(CampaignStatus.IN_PROGRESS);
+        assertThat(updateRepository.findCampaignStatusById(UUID.randomUUID())).isEmpty();
+    }
+
     RolloutCampaign saveCampaign() {
         RolloutCampaign campaign = RolloutCampaign.builder()
                 .softwareVersion(version)

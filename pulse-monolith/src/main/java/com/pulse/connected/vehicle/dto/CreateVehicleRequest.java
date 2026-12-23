@@ -12,6 +12,7 @@ public record CreateVehicleRequest(
         String vin,
 
         @NotBlank(message = "Model is required")
+        @Size(max = 100, message = "Model must be at most 100 characters")
         String model,
 
         @NotNull(message = "Model year is required")

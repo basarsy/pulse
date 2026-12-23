@@ -9,9 +9,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -32,6 +34,18 @@ public class CommandRateLimiter {
     private static final int MAX_COMMANDS_PER_MINUTE = 10;
     private static final Duration RATE_LIMIT_WINDOW = Duration.ofSeconds(60);
     private static final long WARN_INTERVAL_MS = 60_000;
+
+    /**
+     * Counts one command. One script, because a key that expired between two calls would come back
+     * without an expiry and lock the user out for good. A counter found without one gets it here.
+     */
+    private static final RedisScript<Long> COUNT_COMMAND = RedisScript.of("""
+            local count = redis.call('INCR', KEYS[1])
+            if redis.call('PTTL', KEYS[1]) < 0 then
+              redis.call('PEXPIRE', KEYS[1], ARGV[1])
+            end
+            return count
+            """, Long.class);
 
     private final StringRedisTemplate redisTemplate;
     private final CircuitBreaker breaker;
@@ -55,15 +69,9 @@ public class CommandRateLimiter {
         }
     }
 
-    /**
-     * Fixed-window rate limit. The window key is created together with its TTL (SET NX EX)
-     * before incrementing, so a crash can never leave a counter without expiry that would
-     * lock the user out permanently.
-     */
     private boolean withinLimit(UUID userId) {
-        String key = RATELIMIT_PREFIX + userId;
-        redisTemplate.opsForValue().setIfAbsent(key, "0", RATE_LIMIT_WINDOW);
-        Long count = redisTemplate.opsForValue().increment(key);
+        Long count = redisTemplate.execute(COUNT_COMMAND, List.of(RATELIMIT_PREFIX + userId),
+                Long.toString(RATE_LIMIT_WINDOW.toMillis()));
         return count != null && count <= MAX_COMMANDS_PER_MINUTE;
     }
 

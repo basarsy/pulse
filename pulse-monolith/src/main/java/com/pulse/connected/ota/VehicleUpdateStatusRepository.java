@@ -1,5 +1,6 @@
 package com.pulse.connected.ota;
 
+import com.pulse.connected.domain.CampaignStatus;
 import com.pulse.connected.domain.UpdateStatus;
 
 import com.pulse.connected.vehicle.Vehicle;
@@ -79,6 +80,10 @@ public interface VehicleUpdateStatusRepository extends JpaRepository<VehicleUpda
                                         com.pulse.connected.domain.CampaignStatus.PAUSED)
             """)
     List<UUID> findStalledUpdateIds(@Param("cutoff") Instant cutoff);
+
+    /** The status of the campaign an update belongs to. */
+    @Query("SELECT u.campaign.status FROM VehicleUpdateStatus u WHERE u.id = :id")
+    Optional<CampaignStatus> findCampaignStatusById(@Param("id") UUID updateStatusId);
 
     /** The campaign an update belongs to, without loading the update (it is read after the campaign lock). */
     @Query("SELECT u.campaign.id FROM VehicleUpdateStatus u WHERE u.id = :id")

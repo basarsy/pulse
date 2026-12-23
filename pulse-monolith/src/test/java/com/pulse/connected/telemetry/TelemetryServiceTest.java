@@ -92,7 +92,7 @@ class TelemetryServiceTest {
     /**
      * Offline detection relies on lastSeenAt, so it must come from the server clock: a vehicle
      * clock running ahead (or a missing timestamp) must not keep it ONLINE or mark it OFFLINE.
-     * The snapshot keeps the vehicle's own timestamp, which is when the reading was taken.
+     * Nor may the snapshot lie in the future, where it would stay the latest reading.
      */
     @Test
     void ingestTelemetry_lastSeenAtUsesServerClock() {
@@ -108,9 +108,8 @@ class TelemetryServiceTest {
 
         ArgumentCaptor<TelemetrySnapshot> snapshotCaptor = ArgumentCaptor.forClass(TelemetrySnapshot.class);
         verify(telemetrySnapshotRepository).save(snapshotCaptor.capture());
-        assertEquals(vehicleClock, snapshotCaptor.getValue().getRecordedAt());
-
         Instant lastSeenAt = seenAt.getValue();
+        assertEquals(lastSeenAt, snapshotCaptor.getValue().getRecordedAt());
         assertTrue(!lastSeenAt.isBefore(before) && !lastSeenAt.isAfter(after),
                 "lastSeenAt should be server time, was " + lastSeenAt);
     }
