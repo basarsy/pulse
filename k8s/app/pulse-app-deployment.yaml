@@ -23,6 +23,9 @@ spec:
         app: pulse
         component: pulse-app
     spec:
+      # Off: for the redis Service, Kubernetes would set REDIS_PORT=tcp://<ip>:6379, which
+      # application.yml reads as the port number, and the app would fail to start.
+      enableServiceLinks: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001

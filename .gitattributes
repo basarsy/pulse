@@ -1,0 +1,2 @@
+# Shell scripts keep LF on Windows checkouts too: bash in WSL or a container fails on CRLF.
+*.sh text eol=lf

@@ -25,6 +25,31 @@ spec:
         fsGroup: 1000 # the volume is group-writable for the log dir
         seccompProfile:
           type: RuntimeDefault
+      # Before the data moved to data/ it sat at the volume root. Without this check such a volume
+      # would silently start empty; k8s/move-volume-data.sh moves the files.
+      initContainers:
+        - name: check-data-location
+          image: apache/kafka:3.7.0
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          command: ["sh", "-c"]
+          args:
+            - |
+              if [ -e /tmp/kraft-combined-logs/meta.properties ] && [ ! -e /tmp/kraft-combined-logs/data/meta.properties ]; then
+                echo "kafka data found at the volume root, not in data/. Run k8s/move-volume-data.sh kafka first (see README)." >&2
+                exit 1
+              fi
+          resources:
+            requests:
+              memory: "32Mi"
+              cpu: "50m"
+            limits:
+              memory: "64Mi"
+          volumeMounts:
+            - name: kafka-data
+              mountPath: /tmp/kraft-combined-logs
       containers:
         - name: kafka
           image: apache/kafka:3.7.0
@@ -60,6 +85,9 @@ spec:
             # and refuses to start on the lost+found a fresh volume often holds.
             - name: KAFKA_LOG_DIRS
               value: "/tmp/kraft-combined-logs/data"
+            # The default heap is 1 GB, the whole memory limit: the kernel would kill Kafka once it filled.
+            - name: KAFKA_HEAP_OPTS
+              value: "-Xms256m -Xmx512m"
           resources:
             requests:
               memory: "512Mi"

@@ -515,5 +515,11 @@ Redis needs `REDIS_PASSWORD` in `k8s/config/secrets.env`. A `secrets.env` create
 
 The same goes for `GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD` (Grafana's admin account), or Grafana won't start.
 
-Postgres keeps its data in `pgdata/` on its volume and Kafka its logs in `data/`, since a fresh volume's root often holds `lost+found`. A deployment from before this change has its files at the volume root, and would start empty. Move them first, with Postgres and Kafka scaled to 0, from a pod that mounts the volume: `mkdir pgdata && mv` everything except `lost+found` and `pgdata` into it (likewise `data/` for Kafka).
+Postgres keeps its data in `pgdata/` on its volume and Kafka its logs in `data/`, since a fresh volume's root often holds `lost+found`. A deployment from before this change has its files at the volume root; Postgres and Kafka then refuse to start rather than come up empty. Take a backup, then move the files before applying the new manifests (each command stops the workload; applying starts it again):
+
+```bash
+bash k8s/move-volume-data.sh postgres
+bash k8s/move-volume-data.sh kafka
+kubectl apply -k k8s
+```
 

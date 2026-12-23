@@ -25,6 +25,31 @@ spec:
         fsGroup: 70 # the volume is group-writable, so initdb can create PGDATA in it
         seccompProfile:
           type: RuntimeDefault
+      # Before the data moved to pgdata/ it sat at the volume root. Without this check such a volume
+      # would silently start empty; k8s/move-volume-data.sh moves the files.
+      initContainers:
+        - name: check-data-location
+          image: postgres:16-alpine
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          command: ["sh", "-c"]
+          args:
+            - |
+              if [ -e /var/lib/postgresql/data/PG_VERSION ] && [ ! -e /var/lib/postgresql/data/pgdata/PG_VERSION ]; then
+                echo "postgres data found at the volume root, not in pgdata/. Run k8s/move-volume-data.sh postgres first (see README)." >&2
+                exit 1
+              fi
+          resources:
+            requests:
+              memory: "32Mi"
+              cpu: "50m"
+            limits:
+              memory: "64Mi"
+          volumeMounts:
+            - name: postgres-data
+              mountPath: /var/lib/postgresql/data
       containers:
         - name: postgres
           image: postgres:16-alpine
