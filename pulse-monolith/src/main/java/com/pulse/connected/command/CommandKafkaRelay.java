@@ -1,11 +1,13 @@
 package com.pulse.connected.command;
 
+import com.pulse.connected.common.AsyncConfig;
 import com.pulse.connected.domain.CommandStatus;
 import com.pulse.connected.messaging.dto.VehicleCommandEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.modulith.events.ApplicationModuleListener;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
  * Outbox relay for commands. {@link CommandService} publishes a {@link VehicleCommandEvent} inside
@@ -18,6 +20,9 @@ import org.springframework.stereotype.Component;
  * outage. By then the command may have been cancelled or timed out, and the user has seen it end.
  * So the relay sends only a command that is still {@code SENT}; anything else completes the
  * publication without reaching the vehicle.
+ *
+ * <p>Not an {@code @ApplicationModuleListener}: that runs in a transaction, which would hold a
+ * database connection for as long as Kafka takes to answer.
  */
 @Component
 class CommandKafkaRelay {
@@ -32,7 +37,8 @@ class CommandKafkaRelay {
         this.commandRepository = commandRepository;
     }
 
-    @ApplicationModuleListener
+    @Async(AsyncConfig.KAFKA_SENDS)
+    @TransactionalEventListener
     void on(VehicleCommandEvent event) {
         CommandStatus status = commandRepository.findById(event.commandId())
                 .map(RemoteCommand::getStatus)

@@ -34,6 +34,12 @@ spring:
       # Off: with several replicas a starting pod would re-send events another pod is still sending.
       # The locked outbox-resubmit job (OutboxMaintenance) retries incomplete events instead.
       republish-outstanding-events-on-restart: false
+      # Events nobody finished in this time count as failed and are resubmitted: a pod that stops
+      # leaves its own behind. Long enough for a big rollout's events to wait for a free thread.
+      staleness:
+        published: 5m
+        processing: 5m
+        resubmitted: 5m
 
   data:
     redis:
@@ -59,6 +65,10 @@ spring:
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        # How long send() itself may block when Kafka is unreachable. The default, 60s, is far more
+        # than the 10s the producers then wait for the result.
+        max.block.ms: 10000
 
 server:
   port: 8080
@@ -123,6 +133,9 @@ resilience4j:
         wait-duration: 500ms
         enable-exponential-backoff: true
         exponential-backoff-multiplier: 2
+        # The breaker is open: fail at once. The outbox retries later, and other events are waiting.
+        ignore-exceptions:
+          - io.github.resilience4j.circuitbreaker.CallNotPermittedException
 
 logging:
   level:
@@ -130,3 +143,5 @@ logging:
     com.pulse.connected: INFO
     org.springframework.security: INFO
     io.github.resilience4j: INFO
+    # At INFO, the staleness check reports "nothing found" three times a minute.
+    org.springframework.modulith.events.core.DefaultEventPublicationRegistry: WARN
