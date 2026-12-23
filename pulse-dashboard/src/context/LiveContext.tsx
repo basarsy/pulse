@@ -49,6 +49,9 @@ export const LiveProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const client = new Client({
       brokerURL: brokerUrl(),
       reconnectDelay: 5000,
+      // The server's heartbeats, due every 10 s, can be nearly 20 s apart when an update goes out
+      // just after one was due. The default of 2 would sometimes drop a healthy connection.
+      heartbeatToleranceMultiplier: 3,
       beforeConnect: async () => {
         // The server closes the socket when the access token expires; reconnect with a fresh one.
         // If the session is over (refresh refused), it has been ended: stop reconnecting.
