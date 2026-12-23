@@ -85,6 +85,9 @@ spec:
             # and refuses to start on the lost+found a fresh volume often holds.
             - name: KAFKA_LOG_DIRS
               value: "/tmp/kraft-combined-logs/data"
+            # The default heap is 1 GB, the whole memory limit: the kernel would kill Kafka once it filled.
+            - name: KAFKA_HEAP_OPTS
+              value: "-Xms256m -Xmx512m"
           resources:
             requests:
               memory: "512Mi"
