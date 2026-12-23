@@ -80,6 +80,34 @@ jobs:
       - name: Only the app reaches Redis, and only with the password
         run: bash k8s/tests/network-policies.sh
 
+  k8s-deploy:
+    name: Kubernetes manifests start
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Create kind cluster
+        uses: helm/kind-action@v1.15.2
+        with:
+          version: v0.33.0
+          cluster_name: pulse
+
+      - name: Build and load the images
+        run: |
+          docker build -f pulse-monolith/Dockerfile -t pulse-app:0.0.1-SNAPSHOT . &
+          app=$!
+          docker build -t pulse-dashboard:0.0.1-SNAPSHOT pulse-dashboard
+          wait "$app"
+          kind load docker-image --name pulse pulse-app:0.0.1-SNAPSHOT pulse-dashboard:0.0.1-SNAPSHOT
+
+      - name: Every workload starts
+        run: |
+          cp k8s/config/secrets.env.example k8s/config/secrets.env
+          bash k8s/tests/deploy.sh
+
   dashboard:
     name: Dashboard (lint, test, build)
     runs-on: ubuntu-latest
